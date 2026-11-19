@@ -15,13 +15,16 @@ consultables dans Kibana et dans l'application web Flask. Tout tourne avec Docke
 ## Structure du projet
 
 ```
-elk-saas-logs/
+saas-log-monitoring-elk/
 ├── docker-compose.yml        # les 6 services
 ├── .env.example              # variables (copier en .env)
-├── app/                      # application Flask (Dockerfile, routes, templates, static, models)
-├── logstash/pipeline/        # pipeline Logstash (logs.conf)
+├── app/                      # application Flask
+│   ├── routes/               #   main.py (accueil, /health) et api.py (API REST /api/v1)
+│   └── services/             #   validation.py, search.py, cache.py, clients.py
+├── logstash/pipeline/        # pipeline Logstash (logs.conf : CSV et JSON)
 ├── elasticsearch/            # template d'index (mapping)
-├── scripts/                  # génération de logs de test, initialisation du template
+├── scripts/                  # génération de logs de test, template, remise à zéro
+├── tests/                    # tests pytest (voir plus bas)
 ├── data/                     # logs de test générés (non versionnés)
 ├── uploads/                  # dossier surveillé par Logstash
 └── docs/                     # documentation
@@ -74,8 +77,8 @@ Puis dans PowerShell : `wsl --shutdown`, et rouvrez Ubuntu.
 
 ```bash
 cd ~
-git clone <URL_DU_DEPOT> elk-saas-logs
-cd elk-saas-logs
+git clone https://github.com/<votre-compte>/saas-log-monitoring-elk.git
+cd saas-log-monitoring-elk
 ```
 
 > Travaillez dans `~/` et non dans `/mnt/c/...` : c'est beaucoup plus rapide et évite les problèmes de droits.
@@ -106,12 +109,55 @@ pip install -r scripts/requirements.txt
 
 bash scripts/init_elasticsearch.sh         # 1) template d'index logs-*
 python scripts/generate_logs.py            # 2) crée data/logs_test.csv et data/logs_test.json
-cp data/logs_test.json uploads/            # 3) Logstash détecte le fichier et l'indexe
+
+# 3) déposer le fichier via l'API : validation, enregistrement dans MongoDB, indexation par Logstash
+curl -F "file=@data/logs_test.csv" http://localhost:8000/api/v1/files
 ```
 
-Après environ 20 secondes :
+Après quelques instants, le fichier passe de `en_attente` à `indexé` :
 ```bash
-curl "http://localhost:9200/logs-*/_count?pretty"     # doit afficher "count" : 10000
+curl http://localhost:8000/api/v1/files
+curl "http://localhost:9200/logs-*/_count?pretty"     # "count" : 10000
+```
+
+## API REST (semaine 3)
+
+Base : `http://localhost:8000/api/v1` — toutes les réponses sont en JSON.
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| POST | `/files` | Dépose un fichier CSV ou JSON Lines (champ `file`). `dry_run=true` : valide et affiche l'aperçu sans enregistrer |
+| GET | `/files` | Liste des fichiers avec leur statut (`en_attente`, `indexé`, `erreur`) |
+| GET | `/files/<id>` | Détail d'un fichier |
+| GET | `/logs` | Recherche : `q`, `level`, `service`, `endpoint`, `http_status`, `from`, `to`, `sort`, `order`, `page`, `size` |
+| GET | `/logs/<id>` | Détail d'un log |
+| GET | `/stats` | Statistiques (total, erreurs, requêtes lentes, répartition par niveau, courbe par jour) |
+| GET | `/searches` | Historique des dernières recherches |
+
+Exemples :
+```bash
+curl -F "file=@data/logs_test.json" -F "dry_run=true" http://localhost:8000/api/v1/files
+curl "http://localhost:8000/api/v1/logs?level=ERROR,CRITICAL&service=billing&size=5"
+curl "http://localhost:8000/api/v1/logs?q=timeout&from=2026-11-01&to=2026-11-07"
+curl http://localhost:8000/api/v1/stats
+```
+
+Règles : formats CSV et JSON Lines, 100 Mo maximum, UTF-8 sans BOM. Un CSV doit avoir l'en-tête
+`@timestamp,level,service,endpoint,http_status,response_time_ms,user_id,client_ip,message` ;
+un JSON doit contenir au moins `@timestamp`, `level`, `service` et `message`.
+Un fichier invalide est refusé avec le détail des lignes en cause et n'est jamais envoyé à Logstash.
+
+## Tests
+
+```bash
+pip install -r requirements-dev.txt
+pytest                      # 63 tests, sans aucun conteneur (MongoDB, Redis et Elasticsearch sont simulés)
+```
+
+## Remise à zéro des logs
+
+```bash
+bash scripts/reset_logs.sh  # supprime les index logs-* d'Elasticsearch
 ```
 
 ### 8. Voir les données dans Kibana

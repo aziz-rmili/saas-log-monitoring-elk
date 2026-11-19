@@ -1,12 +1,41 @@
 """Point d'entrée de l'application web (Flask)."""
-from flask import Flask
+from elastic_transport import ConnectionError as ESConnectionError
+from elastic_transport import ConnectionTimeout as ESConnectionTimeout
+from elastic_transport import ConnectionTimeout as ESConnectionTimeout
+from flask import Flask, jsonify, request
+from pymongo.errors import PyMongoError
+from werkzeug.exceptions import HTTPException
 
+import config
+from routes.api import api_bp
 from routes.main import main_bp
 
 
 def create_app() -> Flask:
     application = Flask(__name__)
+    # marge de 1 Mo pour les en-têtes du formulaire ; la limite réelle de 100 Mo est celle du sujet
+    application.config["MAX_CONTENT_LENGTH"] = (config.MAX_UPLOAD_MB + 1) * 1024 * 1024
     application.register_blueprint(main_bp)
+    application.register_blueprint(api_bp)
+
+    @application.errorhandler(413)
+    def too_large(_exc):
+        return jsonify(error=f"Fichier trop volumineux ({config.MAX_UPLOAD_MB} Mo maximum)"), 413
+
+    @application.errorhandler(ESConnectionError)
+    @application.errorhandler(ESConnectionTimeout)
+    @application.errorhandler(ESConnectionTimeout)
+    @application.errorhandler(PyMongoError)
+    def service_down(_exc):
+        return jsonify(error="Service indisponible (Elasticsearch ou MongoDB) : réessayez dans un instant"), 503
+
+    @application.errorhandler(HTTPException)
+    def http_error(exc):
+        # les routes /api/ répondent toujours en JSON
+        if request.path.startswith("/api/"):
+            return jsonify(error=exc.description or exc.name), exc.code
+        return exc
+
     return application
 
 

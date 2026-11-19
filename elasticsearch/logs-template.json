@@ -15,7 +15,8 @@
         "response_time_ms": { "type": "float" },
         "user_id":          { "type": "keyword" },
         "client_ip":        { "type": "ip" },
-        "message":          { "type": "text" }
+        "message":          { "type": "text" },
+        "source_file":      { "type": "keyword" }
       }
     }
   }
