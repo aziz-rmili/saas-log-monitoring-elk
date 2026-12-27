@@ -8,8 +8,13 @@
     <h1 class="h3 mb-0">Alertes</h1>
     <p class="text-muted mb-0">Les règles sont vérifiées chaque minute par le worker d'alerting.</p>
   </div>
-  <button type="button" class="btn btn-primary" id="btn-check">Vérifier maintenant</button>
+  <div class="d-flex flex-wrap gap-2">
+    <button type="button" class="btn btn-outline-primary" id="btn-email">Envoyer un email de test</button>
+    <button type="button" class="btn btn-primary" id="btn-check">Vérifier maintenant</button>
+  </div>
 </div>
+
+<div class="alert alert-secondary" id="email-status">Chargement…</div>
 
 <div class="card mb-3">
   <div class="card-header">Nouvelle règle</div>
@@ -41,8 +46,6 @@
     <thead><tr><th>Date</th><th>Règle</th><th>Valeur mesurée</th><th>Seuil</th><th>Notification</th></tr></thead>
     <tbody id="history"></tbody></table></div></div>
 
-<div class="card mb-3"><div class="card-header">Messages reçus par le webhook de démonstration</div>
-  <ul class="list-group list-group-flush" id="webhooks"></ul></div>
 {% endblock %}
 
 {% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}

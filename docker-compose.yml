@@ -88,6 +88,12 @@ services:
       - MONGO_URI=mongodb://mongodb:27017
       - REDIS_HOST=redis
       - KIBANA_DASHBOARD_PATH=/app/dashboards#/view/saas-dashboard
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURITY=${SMTP_SECURITY:-starttls}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - ALERT_EMAIL_TO=${ALERT_EMAIL_TO:-}
     ports:
       - "8000:8000"
     volumes:
@@ -117,7 +123,12 @@ services:
       - ES_HOST=http://elasticsearch:9200
       - MONGO_URI=mongodb://mongodb:27017
       - REDIS_HOST=redis
-      - ALERT_WEBHOOK_URL=${ALERT_WEBHOOK_URL:-http://webapp:8000/api/v1/webhook-demo}
+      - SMTP_HOST=${SMTP_HOST:-smtp.gmail.com}
+      - SMTP_PORT=${SMTP_PORT:-587}
+      - SMTP_SECURITY=${SMTP_SECURITY:-starttls}
+      - SMTP_USER=${SMTP_USER:-}
+      - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - ALERT_EMAIL_TO=${ALERT_EMAIL_TO:-}
     depends_on:
       webapp:
         condition: service_healthy

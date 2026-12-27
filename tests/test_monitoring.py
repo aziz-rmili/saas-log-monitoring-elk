@@ -11,8 +11,41 @@ from services import alerts, anomaly, clients
 
 
 @pytest.fixture
-def no_webhook(monkeypatch):
-    monkeypatch.setattr(config, "ALERT_WEBHOOK_URL", "")
+def no_email(monkeypatch):
+    monkeypatch.setattr(config, "ALERT_EMAIL_TO", "")
+
+
+class FakeSMTP:
+    sent, logins, tls = [], [], []
+
+    def __init__(self, host, port, timeout, context=None):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    def starttls(self, context):
+        self.tls.append(True)
+
+    def login(self, user, password):
+        self.logins.append((user, password))
+
+    def send_message(self, message):
+        self.sent.append(message)
+
+
+@pytest.fixture
+def smtp(monkeypatch):
+    FakeSMTP.sent, FakeSMTP.logins, FakeSMTP.tls = [], [], []
+    for name, value in (("SMTP_HOST", "smtp.test"), ("SMTP_SECURITY", "starttls"), ("SMTP_USER", "moi@exemple.test"),
+                        ("SMTP_PASSWORD", "secret"), ("ALERT_EMAIL_TO", "dest@exemple.test")):
+        monkeypatch.setattr(config, name, value)
+    monkeypatch.setattr(alerts.smtplib, "SMTP", FakeSMTP)
+    monkeypatch.setattr(alerts.smtplib, "SMTP_SSL", FakeSMTP)
+    return FakeSMTP
 
 
 def add_rule(client, **over):
@@ -38,22 +71,22 @@ def test_regle_invalide(client, bad):
     assert add_rule(client, **bad).status_code == 400
 
 
-def test_alerte_declenchee_une_seule_fois_pendant_le_cooldown(client, es, db, no_webhook):
+def test_alerte_declenchee_une_seule_fois_pendant_le_cooldown(client, es, db, no_email):
     add_rule(client)
     es.count_value = 8
     assert client.post("/api/v1/alerts/check").get_json()["total"] == 1
     assert client.post("/api/v1/alerts/check").get_json()["total"] == 0
     listed = client.get("/api/v1/alerts").get_json()["items"]
-    assert listed[0]["value"] == 8 and listed[0]["notification"] == "désactivée"
+    assert listed[0]["value"] == 8 and listed[0]["notification"] .startswith("email non configuré")
 
 
-def test_sous_le_seuil_pas_d_alerte(client, es, no_webhook):
+def test_sous_le_seuil_pas_d_alerte(client, es, no_email):
     add_rule(client)
     es.count_value = 4
     assert client.post("/api/v1/alerts/check").get_json()["total"] == 0
 
 
-def test_cooldown_sans_redis(client, es, db, no_webhook, redis_client, monkeypatch):
+def test_cooldown_sans_redis(client, es, db, no_email, redis_client, monkeypatch):
     add_rule(client, metric="errors")
     es.count_value = 9
     monkeypatch.setattr(redis_client, "set", lambda *a, **k: (_ for _ in ()).throw(ConnectionError()))
@@ -69,27 +102,30 @@ def test_taux_d_erreurs_ignore_les_tres_petits_volumes(es):
     assert alerts.measure(es, rule) == (100.0, 20)
 
 
-def test_notification_webhook(monkeypatch):
-    sent = []
-
-    class Response(io.BytesIO):
-        pass
-
-    def fake(request, timeout):
-        sent.append(json.loads(request.data))
-        return Response()
-    monkeypatch.setattr(config, "ALERT_WEBHOOK_URL", "http://exemple.test/hook")
-    monkeypatch.setattr(alerts.urllib.request, "urlopen", fake)
-    alert = {"rule_name": "R", "value": 9, "threshold": 5}
-    assert alerts.notify(alert) == "envoyée" and "R" in sent[0]["text"]
-    monkeypatch.setattr(alerts.urllib.request, "urlopen", lambda *a, **k: (_ for _ in ()).throw(OSError()))
-    assert alerts.notify(alert).startswith("échec")
+def test_alerte_envoyee_par_email(client, es, smtp):
+    add_rule(client)
+    es.count_value = 8
+    item = client.post("/api/v1/alerts/check").get_json()["items"][0]
+    assert item["notification"] == "email envoyé à dest@exemple.test"
+    message = smtp.sent[0]
+    assert message["To"] == "dest@exemple.test" and "Lenteur" in message["Subject"]
+    assert "Valeur mesurée : 8" in message.get_content()
+    assert smtp.tls and smtp.logins == [("moi@exemple.test", "secret")]
 
 
-def test_webhook_de_demonstration(client):
-    assert client.post("/api/v1/webhook-demo", json={}).status_code == 400
-    assert client.post("/api/v1/webhook-demo", json={"text": "alerte"}).status_code == 201
-    assert client.get("/api/v1/webhook-demo").get_json()["items"][0]["text"] == "alerte"
+def test_email_de_test(client, smtp, monkeypatch):
+    assert client.post("/api/v1/alerts/test-email").get_json()["sent"] is True
+    monkeypatch.setattr(config, "SMTP_SECURITY", "ssl")
+    assert client.post("/api/v1/alerts/test-email").status_code == 200
+    monkeypatch.setattr(config, "SMTP_PASSWORD", "")
+    assert client.post("/api/v1/alerts/test-email").status_code == 400
+
+
+def test_echec_smtp_signale_sans_planter(smtp, monkeypatch):
+    def refuse(*args, **kwargs):
+        raise OSError("connexion refusée")
+    monkeypatch.setattr(alerts.smtplib, "SMTP", refuse)
+    assert alerts.notify({"rule_name": "R", "value": 9, "threshold": 5}).startswith("échec")
 
 
 def windows(n=200):
@@ -128,7 +164,7 @@ def test_analyse_complete_par_l_api(client, es, db):
     assert client.get("/api/v1/anomalies?all=true").get_json()["total"] == 80
 
 
-def test_worker_survit_aux_pannes_et_cree_la_regle_par_defaut(es, db, redis_client, no_webhook, monkeypatch):
+def test_worker_survit_aux_pannes_et_cree_la_regle_par_defaut(es, db, redis_client, no_email, monkeypatch):
     es.aggregations = aggregations()
     es.count_value = 10
     worker.tick(run_model=True)

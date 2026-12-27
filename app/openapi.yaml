@@ -384,25 +384,15 @@ paths:
       responses:
         "204":
           description: Succès
-  /api/v1/webhook-demo:
-    get:
-      tags: [Alertes]
-      summary: Messages reçus par le webhook de démonstration
-      responses:
-        "200":
-          description: Succès
+  /api/v1/alerts/test-email:
     post:
       tags: [Alertes]
-      summary: Recevoir une notification (démonstration)
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { type: object }
-            example: { text: "alerte" }
+      summary: Envoyer un email de test
       responses:
-        "201":
-          description: Succès
+        "200":
+          description: Email envoyé
+        "400":
+          description: Email non configuré ou envoi refusé
   /api/v1/anomalies:
     get:
       tags: [IA]

@@ -3,6 +3,7 @@ from bson import ObjectId
 from bson.errors import InvalidId
 from flask import Blueprint, jsonify, request
 
+import config
 from services import alerts, anomaly, clients
 
 monitoring_bp = Blueprint("monitoring", __name__, url_prefix="/api/v1")
@@ -28,7 +29,8 @@ def _rule_id(value):
 @monitoring_bp.get("/alerts/rules")
 def list_rules():
     items = [_public(d) for d in clients.get_mongo().alert_rules.find().sort("created_at", 1)]
-    return jsonify(total=len(items), items=items, metrics=alerts.METRICS)
+    email = {"configured": alerts.email_configured(), "to": config.ALERT_EMAIL_TO}
+    return jsonify(total=len(items), items=items, metrics=alerts.METRICS, email=email)
 
 
 @monitoring_bp.post("/alerts/rules")
@@ -74,20 +76,12 @@ def check_now():
     return jsonify(total=len(triggered), items=[_public(a) for a in triggered])
 
 
-@monitoring_bp.post("/webhook-demo")
-def webhook_demo():
-    """Récepteur de démonstration : prouve que la notification webhook part bien."""
-    text = str((request.get_json(silent=True) or {}).get("text") or "")[:300]
-    if not text:
-        return jsonify(error="Champ « text » attendu"), 400
-    clients.get_mongo().notifications.insert_one({"text": text, "received_at": alerts.utcnow()})
-    return jsonify(received=True), 201
-
-
-@monitoring_bp.get("/webhook-demo")
-def webhook_received():
-    items = [_public(d) for d in clients.get_mongo().notifications.find().sort("received_at", -1).limit(20)]
-    return jsonify(total=len(items), items=items)
+@monitoring_bp.post("/alerts/test-email")
+def test_email():
+    """Envoie un email d'essai à l'adresse configurée, pour vérifier le réglage avant une démonstration."""
+    result = alerts.notify({"rule_name": "Email de test", "value": 0, "threshold": 0})
+    sent = result.startswith("email envoyé")
+    return jsonify(sent=sent, result=result), (200 if sent else 400)
 
 
 @monitoring_bp.get("/anomalies")

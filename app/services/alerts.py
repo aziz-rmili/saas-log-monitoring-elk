@@ -1,7 +1,8 @@
-"""Alerting : règles stockées dans MongoDB, vérifiées dans Elasticsearch, notifiées par webhook."""
-import json
-import urllib.request
+"""Alerting : règles stockées dans MongoDB, vérifiées dans Elasticsearch, notifiées par email."""
+import smtplib
+import ssl
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 
 import config
 
@@ -85,18 +86,45 @@ def _in_cooldown(db, redis, rule) -> bool:
         return db.alerts.find_one({"rule_id": str(rule["_id"]), "triggered_at": {"$gte": since}}) is not None
 
 
+def email_configured() -> bool:
+    ready = bool(config.SMTP_HOST and config.ALERT_EMAIL_TO)
+    # sans chiffrement (serveur de test local) aucun identifiant n'est demandé
+    return ready and (config.SMTP_SECURITY == "none" or bool(config.SMTP_USER and config.SMTP_PASSWORD))
+
+
+def send_email(subject: str, text: str) -> None:
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = config.SMTP_USER or "logmonitor@localhost"
+    message["To"] = config.ALERT_EMAIL_TO
+    message.set_content(text)
+    context = ssl.create_default_context()
+    if config.SMTP_SECURITY == "ssl":
+        server = smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, timeout=15, context=context)
+    else:
+        server = smtplib.SMTP(config.SMTP_HOST, config.SMTP_PORT, timeout=15)
+    with server:
+        if config.SMTP_SECURITY == "starttls":
+            server.starttls(context=context)
+        if config.SMTP_SECURITY != "none" and config.SMTP_USER:
+            server.login(config.SMTP_USER, config.SMTP_PASSWORD)
+        server.send_message(message)
+
+
 def notify(alert: dict) -> str:
-    """Envoie l'alerte au webhook configuré. L'adresse vient de l'environnement, jamais de l'utilisateur."""
-    if not config.ALERT_WEBHOOK_URL:
-        return "désactivée"
-    text = f"[LogMonitor] {alert['rule_name']} : {alert['value']} (seuil {alert['threshold']})"
-    body = json.dumps({"text": text, "content": text, "alert": alert}, default=str).encode()
-    request = urllib.request.Request(config.ALERT_WEBHOOK_URL, data=body, headers={"Content-Type": "application/json"})
+    """Envoie l'alerte par email et retourne le résultat, affiché dans la page Alertes."""
+    if not email_configured():
+        return "email non configuré (fichier .env)"
+    text = (f"Règle : {alert['rule_name']}\n"
+            f"Valeur mesurée : {alert['value']} (seuil {alert['threshold']})\n"
+            f"Service : {alert.get('service') or 'tous'}\n"
+            f"Fenêtre : {alert.get('window_minutes', '?')} minutes\n\n"
+            "Détails : http://localhost:8000/alerts\n")
     try:
-        with urllib.request.urlopen(request, timeout=5):
-            return "envoyée"
-    except Exception as exc:
-        return f"échec ({type(exc).__name__})"
+        send_email(f"[LogMonitor] Alerte : {alert['rule_name']}", text)
+        return f"email envoyé à {config.ALERT_EMAIL_TO}"
+    except (OSError, smtplib.SMTPException) as exc:
+        return f"échec de l'email ({type(exc).__name__})"
 
 
 def check_rules(es, db, redis) -> list:
