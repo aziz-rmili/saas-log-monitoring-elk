@@ -79,7 +79,10 @@
       if (f.level && f.level.length) p.set('level', f.level.join(','));
       if (f.service && f.service.length) p.set('service', f.service.join(','));
       if (f.endpoint && f.endpoint.length) p.set('endpoint', f.endpoint.join(','));
-      if (f.http_status) p.set('http_status', f.http_status);
+      const codes = [].concat(f.http_status || []);
+      if (codes.length) p.set('http_status', codes.join(','));
+      if (f.file && f.file.length) p.set('file', f.file.join(','));
+      if (f.mode === 'any') p.set('mode', 'any');
       if (f.from) p.set('from', f.from);
       if (f.to) p.set('to', f.to);
       return '/results?' + p.toString();
@@ -94,7 +97,9 @@
       if (f.level && f.level.length) add('niveau', f.level.join(', '));
       if (f.service && f.service.length) add('service', f.service.join(', '));
       if (f.endpoint && f.endpoint.length) add('endpoint', f.endpoint.join(', '));
-      if (f.http_status) add('code', f.http_status);
+      const codes = [].concat(f.http_status || []);
+      if (codes.length) add('code', codes.join(', '));
+      if (f.file && f.file.length) add('fichier', f.file.join(', '));
       if (f.from) add('du', f.from);
       if (f.to) add('au', f.to);
       return out.join(' ') || '<span class="text-muted">—</span>';

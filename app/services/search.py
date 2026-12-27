@@ -49,6 +49,12 @@ def normalize_params(args) -> dict:
     if len(q) > 200:
         raise ValueError("Paramètre « q » trop long (200 caractères maximum)")
 
+    mode = (args.get("mode") or "all").lower()
+    if mode not in ("all", "any"):
+        raise ValueError("Paramètre « mode » invalide. Valeurs possibles : all, any")
+
+    statuses = [_int("http_status", v, None, 100, 599) for v in _split(args.get("http_status"))]
+
     levels = [lvl.upper() for lvl in _split(args.get("level"))]
     invalid = [lvl for lvl in levels if lvl not in LEVELS]
     if invalid:
@@ -71,10 +77,13 @@ def normalize_params(args) -> dict:
 
     return {
         "q": q,
+        "mode": mode,
+        "exact": (args.get("exact") or "").lower() in ("1", "true", "yes"),
+        "file": _split(args.get("file")),
         "level": levels,
         "service": _split(args.get("service")),
         "endpoint": _split(args.get("endpoint")),
-        "http_status": _int("http_status", args.get("http_status"), None, 100, 599),
+        "http_status": statuses,
         "date_from": date_from,
         "date_to": date_to,
         "sort": sort,
@@ -86,8 +95,8 @@ def normalize_params(args) -> dict:
 
 def has_criteria(params: dict) -> bool:
     """Vrai si la recherche contient au moins un critère (texte ou filtre)."""
-    return bool(params["q"] or params["level"] or params["service"] or params["endpoint"]
-                or params["http_status"] is not None or params["date_from"] or params["date_to"])
+    return bool(params["q"] or params["level"] or params["service"] or params["endpoint"] or params["file"]
+                or params["http_status"] or params["date_from"] or params["date_to"])
 
 
 def _bound(value: str) -> str:
@@ -98,11 +107,10 @@ def _bound(value: str) -> str:
 def build_search_kwargs(params: dict) -> dict:
     """Construit les arguments de la requête Elasticsearch (Query DSL)."""
     filters = []
-    for field in ("level", "service", "endpoint"):
-        if params[field]:
-            filters.append({"terms": {field: params[field]}})
-    if params["http_status"] is not None:
-        filters.append({"term": {"http_status": params["http_status"]}})
+    for name, field in (("level", "level"), ("service", "service"), ("endpoint", "endpoint"),
+                        ("http_status", "http_status"), ("file", "source_file")):
+        if params[name]:
+            filters.append({"terms": {field: params[name]}})
 
     time_range = {}
     if params["date_from"]:
@@ -114,9 +122,16 @@ def build_search_kwargs(params: dict) -> dict:
 
     must = []
     if params["q"]:
-        must.append({"match": {"message": {"query": params["q"], "operator": "and"}}})
+        # search_text regroupe message, service et endpoint ; « message » couvre les anciens index
+        must.append({"multi_match": {
+            "query": params["q"],
+            "fields": ["search_text", "message"],
+            "operator": "and" if params["mode"] == "all" else "or",
+            "fuzziness": "AUTO",          # tolère une ou deux lettres fausses
+            "prefix_length": 1,
+        }})
 
-    return {
+    kwargs = {
         "index": config.LOGS_INDEX,
         "query": {"bool": {"must": must, "filter": filters}},
         "sort": [{params["sort"]: {"order": params["order"]}}],
@@ -125,10 +140,29 @@ def build_search_kwargs(params: dict) -> dict:
         "track_total_hits": True,
         "ignore_unavailable": True,
     }
+    if params["q"] and not params["exact"]:
+        # « suggest_mode: missing » : seuls les mots absents des logs sont corrigés
+        kwargs["suggest"] = {"spelling": {"text": params["q"], "term": {
+            "field": "search_text", "suggest_mode": "missing", "min_word_length": 3}}}
+    return kwargs
+
+
+def apply_suggestions(text: str, entries: list):
+    """Remplace les mots mal écrits par la meilleure suggestion ; None si rien à corriger."""
+    corrected, changed = text, False
+    for entry in sorted(entries, key=lambda e: e["offset"], reverse=True):
+        if entry.get("options"):
+            start = entry["offset"]
+            corrected = corrected[:start] + entry["options"][0]["text"] + corrected[start + entry["length"]:]
+            changed = True
+    return corrected if changed else None
 
 
 def run_search(es, params: dict) -> dict:
     resp = es.search(**build_search_kwargs(params))
+    corrected = apply_suggestions(params["q"], (resp.get("suggest") or {}).get("spelling", []))
+    if corrected:
+        resp = es.search(**build_search_kwargs({**params, "q": corrected, "exact": True}))
     total = resp["hits"]["total"]["value"]
     items = [{"id": h["_id"], "index": h["_index"], **h["_source"]} for h in resp["hits"]["hits"]]
     return {
@@ -137,8 +171,18 @@ def run_search(es, params: dict) -> dict:
         "size": params["size"],
         "pages": math.ceil(total / params["size"]) if total else 0,
         "took_ms": resp.get("took"),
+        "corrected_query": corrected,
         "items": items,
     }
+
+
+def get_filter_values(es) -> dict:
+    """Valeurs réellement présentes dans les logs : l'interface propose des listes au lieu d'une saisie."""
+    fields = {"service": "service", "endpoint": "endpoint", "http_status": "http_status", "file": "source_file"}
+    resp = es.search(index=config.LOGS_INDEX, size=0, ignore_unavailable=True,
+                     aggs={name: {"terms": {"field": field, "size": 200}} for name, field in fields.items()})
+    aggs = resp.get("aggregations", {})
+    return {name: sorted(b["key"] for b in aggs.get(name, {}).get("buckets", [])) for name in fields}
 
 
 def get_log(es, log_id: str):

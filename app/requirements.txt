@@ -4,3 +4,6 @@ elasticsearch==8.15.1
 pymongo==4.8.0
 redis==5.0.8
 flask-swagger-ui==5.36.0
+openpyxl==3.1.5
+scikit-learn==1.5.2
+numpy==2.1.3

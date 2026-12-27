@@ -9,6 +9,7 @@ import config
 from routes.api import api_bp
 from routes.docs import docs_bp, swagger_bp
 from routes.main import main_bp
+from routes.monitoring import monitoring_bp
 
 
 def create_app() -> Flask:
@@ -17,6 +18,7 @@ def create_app() -> Flask:
     application.config["MAX_CONTENT_LENGTH"] = (config.MAX_UPLOAD_MB + 1) * 1024 * 1024
     application.register_blueprint(main_bp)
     application.register_blueprint(api_bp)
+    application.register_blueprint(monitoring_bp)
     application.register_blueprint(docs_bp)
     application.register_blueprint(swagger_bp)
 

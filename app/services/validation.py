@@ -141,7 +141,7 @@ def _finish(count: int, preview: list, errors: list) -> dict:
 def validate_file(path, ext: str) -> dict:
     """Valide le fichier et retourne {"nb_lines": ..., "preview": [10 premiers logs]}."""
     if ext not in ALLOWED_EXTENSIONS:
-        raise FileValidationError("Extension non autorisée (formats acceptés : CSV, JSON)")
+        raise FileValidationError("Extension non autorisée (formats acceptés : CSV, Excel .xlsx, JSON)")
     try:
         return _validate_csv(path) if ext == "csv" else _validate_json(path)
     except UnicodeDecodeError:

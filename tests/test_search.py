@@ -19,7 +19,7 @@ def test_filtres_lus_et_normalises():
     assert p["q"] == "timeout"
     assert p["level"] == ["ERROR", "WARNING"]
     assert p["service"] == ["billing", "auth"]
-    assert p["http_status"] == 500
+    assert p["http_status"] == [500]
     assert search.has_criteria(p)
 
 
@@ -31,6 +31,7 @@ def test_filtres_lus_et_normalises():
     {"page": "abc"},
     {"size": "101"},
     {"http_status": "42"},
+    {"mode": "xor"},
     {"from": "hier"},
     {"to": "2026-13-45"},
     {"q": "x" * 201},
@@ -53,10 +54,11 @@ def test_requete_avec_filtres():
         q="timeout", level="ERROR,CRITICAL", service="billing", http_status="500",
         **{"from": "2026-11-01", "to": "2026-11-07"}))
     bool_query = kwargs["query"]["bool"]
-    assert bool_query["must"] == [{"match": {"message": {"query": "timeout", "operator": "and"}}}]
+    clause = bool_query["must"][0]["multi_match"]
+    assert clause["query"] == "timeout" and clause["operator"] == "and" and clause["fuzziness"] == "AUTO"
     assert {"terms": {"level": ["ERROR", "CRITICAL"]}} in bool_query["filter"]
     assert {"terms": {"service": ["billing"]}} in bool_query["filter"]
-    assert {"term": {"http_status": 500}} in bool_query["filter"]
+    assert {"terms": {"http_status": [500]}} in bool_query["filter"]
     time_range = [f for f in bool_query["filter"] if "range" in f][0]["range"]["@timestamp"]
     # une date seule couvre toute la journée
     assert time_range == {"gte": "2026-11-01||/d", "lte": "2026-11-07||/d"}
@@ -105,3 +107,39 @@ def test_stats_avec_agregations(es):
     assert stats["errors"] == 20 and stats["slow_requests"] == 5 and stats["avg_response_ms"] == 212.3
     assert stats["by_level"] == {"INFO": 80, "ERROR": 20}
     assert stats["timeline"] == [{"date": "2026-11-07", "count": 100}]
+
+
+def test_mode_au_moins_un_mot_et_recherche_exacte():
+    kwargs = search.build_search_kwargs(params(q="timeout payment", mode="any", exact="1", file="a.csv"))
+    assert kwargs["query"]["bool"]["must"][0]["multi_match"]["operator"] == "or"
+    assert "suggest" not in kwargs
+    assert {"terms": {"source_file": ["a.csv"]}} in kwargs["query"]["bool"]["filter"]
+
+
+def test_correction_orthographique():
+    entries = [{"offset": 0, "length": 7, "options": [{"text": "database"}]},
+               {"offset": 8, "length": 6, "options": [{"text": "timeout"}]}]
+    assert search.apply_suggestions("databse timout", entries) == "database timeout"
+    assert search.apply_suggestions("database", [{"offset": 0, "length": 8, "options": []}]) is None
+
+
+def test_run_search_relance_avec_la_correction():
+    class Spelling:
+        calls = []
+
+        def search(self, **kwargs):
+            self.calls.append(kwargs)
+            resp = {"took": 1, "hits": {"total": {"value": 0}, "hits": []}}
+            if "suggest" in kwargs:
+                resp["suggest"] = {"spelling": [{"offset": 0, "length": 6, "options": [{"text": "timeout"}]}]}
+            return resp
+
+    es = Spelling()
+    result = search.run_search(es, params(q="timout"))
+    assert result["corrected_query"] == "timeout"
+    assert es.calls[1]["query"]["bool"]["must"][0]["multi_match"]["query"] == "timeout"
+
+
+def test_valeurs_des_filtres(es):
+    es.aggregations = {"service": {"buckets": [{"key": "search"}, {"key": "billing"}]}}
+    assert search.get_filter_values(es)["service"] == ["billing", "search"]

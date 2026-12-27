@@ -13,6 +13,7 @@ from werkzeug.utils import secure_filename
 
 import config
 from services import cache, clients, search
+from services.excel import excel_to_csv
 from services.validation import ALLOWED_EXTENSIONS, CSV_COLUMNS, FileValidationError, validate_file
 
 api_bp = Blueprint("api", __name__, url_prefix="/api/v1")
@@ -92,6 +93,7 @@ def _record_search(params: dict, total: int) -> None:
     entry = {
         "query": params["q"],
         "filters": {
+            "mode": params["mode"], "file": params["file"],
             "level": params["level"], "service": params["service"], "endpoint": params["endpoint"],
             "http_status": params["http_status"], "from": params["date_from"], "to": params["date_to"],
         },
@@ -117,21 +119,32 @@ def upload_file():
 
     original = secure_filename(uploaded.filename)
     ext = original.rsplit(".", 1)[-1].lower() if "." in original else ""
-    if ext not in ALLOWED_EXTENSIONS:
-        return _error("Extension non autorisée (formats acceptés : CSV, JSON)", 400)
+    if ext not in ALLOWED_EXTENSIONS | {"xlsx"}:
+        return _error("Extension non autorisée (formats acceptés : CSV, Excel .xlsx, JSON)", 400)
 
     dry_run = request.form.get("dry_run", "").lower() in ("1", "true", "yes")
-    stored_name = f"{uuid.uuid4().hex[:8]}_{original}"
+    # un classeur Excel est converti : Logstash ne reçoit que du CSV ou du JSON
+    target_name = original.rsplit(".", 1)[0] + ".csv" if ext == "xlsx" else original
+    stored_name = f"{uuid.uuid4().hex[:8]}_{target_name}"
     upload_dir = Path(config.UPLOAD_DIR)
     upload_dir.mkdir(parents=True, exist_ok=True)
     final_path = upload_dir / stored_name
     # le fichier est d'abord écrit en « .part » : Logstash (qui lit *.csv et *.json) ne voit
     # jamais un fichier incomplet ou invalide
     tmp_path = upload_dir / (stored_name + ".part")
-    uploaded.save(tmp_path)
+    excel_path = upload_dir / (stored_name + ".xlsx.part")
 
     try:
-        result = validate_file(tmp_path, ext)
+        if ext == "xlsx":
+            uploaded.save(excel_path)
+            try:
+                excel_to_csv(excel_path, tmp_path)
+            finally:
+                excel_path.unlink(missing_ok=True)
+            result = validate_file(tmp_path, "csv")
+        else:
+            uploaded.save(tmp_path)
+            result = validate_file(tmp_path, ext)
     except FileValidationError as exc:
         tmp_path.unlink(missing_ok=True)
         return _error(exc.message, 400, exc.details)
@@ -241,6 +254,18 @@ def get_log(log_id):
     if log is None:
         return _error("Log introuvable", 404)
     return jsonify(log)
+
+
+@api_bp.get("/filters")
+def filter_values():
+    """Valeurs proposées par les listes de filtres (services, endpoints, codes HTTP, fichiers)."""
+    values = cache.get_json("filters:values")
+    if values is None:
+        values = search.get_filter_values(clients.get_es())
+        names = {d["stored_name"]: d["filename"] for d in clients.get_mongo().files.find()}
+        values["file"] = [{"value": v, "label": f"{names.get(v, v)} ({v[:8]})"} for v in values["file"]]
+        cache.set_json("filters:values", values, config.STATS_CACHE_TTL)
+    return jsonify(values)
 
 
 # ---------- statistiques et historique ----------

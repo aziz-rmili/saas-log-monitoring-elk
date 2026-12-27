@@ -107,6 +107,35 @@ services:
       retries: 5
       start_period: 10s
 
+  # worker d'alerting et de détection d'anomalies (même image que l'application)
+  alerting:
+    build: ./app
+    container_name: alerting01
+    command: python worker.py
+    restart: unless-stopped
+    environment:
+      - ES_HOST=http://elasticsearch:9200
+      - MONGO_URI=mongodb://mongodb:27017
+      - REDIS_HOST=redis
+      - ALERT_WEBHOOK_URL=${ALERT_WEBHOOK_URL:-http://webapp:8000/api/v1/webhook-demo}
+    depends_on:
+      webapp:
+        condition: service_healthy
+    networks: [elk]
+
+  # importe le dashboard Kibana au démarrage, puis s'arrête
+  kibana-setup:
+    build: ./app
+    container_name: kibana-setup01
+    command: python setup_kibana.py
+    restart: on-failure
+    volumes:
+      - ./kibana:/kibana:ro
+    depends_on:
+      kibana:
+        condition: service_started
+    networks: [elk]
+
 networks:
   elk:
     driver: bridge

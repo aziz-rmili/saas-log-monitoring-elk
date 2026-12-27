@@ -13,8 +13,19 @@
         <div class="mb-3">
           <label for="q" class="form-label">Texte libre</label>
           <input type="search" class="form-control form-control-lg" id="q" name="q" maxlength="200"
-                 placeholder="ex. timeout, connection refused…" autocomplete="off">
-          <div class="form-text">Cherche dans le message (tous les mots saisis doivent y figurer).</div>
+                 placeholder="ex. database timeout billing" autocomplete="off" spellcheck="true" lang="en">
+          <div class="form-text">Un ou plusieurs mots, dans le message, le service ou l'adresse appelée.
+            Les fautes de frappe sont corrigées automatiquement.</div>
+          <div class="mt-2">
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="mode" id="mode-all" value="all" checked>
+              <label class="form-check-label" for="mode-all">Tous les mots</label>
+            </div>
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="radio" name="mode" id="mode-any" value="any">
+              <label class="form-check-label" for="mode-any">Au moins un des mots</label>
+            </div>
+          </div>
         </div>
 
         <fieldset class="mb-3">
@@ -28,35 +39,36 @@
         </fieldset>
 
         <div class="row g-3 mb-3">
-          <div class="col-md-4">
-            <label for="service" class="form-label">Service</label>
-            <input type="text" class="form-control" id="service" name="service" list="services-list"
-                   placeholder="ex. billing" autocomplete="off">
-            <datalist id="services-list"></datalist>
+          {% for name, label in [('service', 'Service'), ('endpoint', 'Adresse appelée'), ('http_status', 'Code HTTP'), ('file', 'Fichier')] %}
+          <div class="col-6 col-md-3">
+            <span class="form-label d-block">{{ label }}</span>
+            <div class="dropdown">
+              <button class="btn btn-outline-secondary dropdown-toggle w-100 text-truncate" type="button"
+                      data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"
+                      id="btn-{{ name }}">Tous</button>
+              <div class="dropdown-menu p-2 filter-menu" data-filter="{{ name }}" aria-labelledby="btn-{{ name }}">
+                <span class="text-muted small">Chargement…</span>
+              </div>
+            </div>
           </div>
-          <div class="col-md-4">
+          {% endfor %}
+        </div>
+
+        <div class="row g-3 mb-2">
+          <div class="col-md-6">
             <label for="from" class="form-label">Du</label>
             <input type="date" class="form-control" id="from" name="from">
           </div>
-          <div class="col-md-4">
+          <div class="col-md-6">
             <label for="to" class="form-label">Au (inclus)</label>
             <input type="date" class="form-control" id="to" name="to">
           </div>
         </div>
-
-        <details class="mb-3">
-          <summary class="text-brand">Filtres avancés</summary>
-          <div class="row g-3 mt-1">
-            <div class="col-md-6">
-              <label for="endpoint" class="form-label">Adresse appelée (endpoint)</label>
-              <input type="text" class="form-control" id="endpoint" name="endpoint" placeholder="ex. /api/v1/login">
-            </div>
-            <div class="col-md-6">
-              <label for="http_status" class="form-label">Code HTTP</label>
-              <input type="number" class="form-control" id="http_status" name="http_status" min="100" max="599" placeholder="ex. 500">
-            </div>
-          </div>
-        </details>
+        <div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Périodes rapides">
+          <button type="button" class="btn btn-sm btn-outline-primary" data-days="1">Aujourd'hui</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-days="7">7 derniers jours</button>
+          <button type="button" class="btn btn-sm btn-outline-primary" data-days="30">30 derniers jours</button>
+        </div>
 
         <div class="d-flex flex-wrap gap-2">
           <button type="submit" class="btn btn-primary px-4" id="btn-search">

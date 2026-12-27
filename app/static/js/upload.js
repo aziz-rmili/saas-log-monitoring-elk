@@ -29,7 +29,7 @@
   // ---------- choix du fichier et validation côté client ----------
   function clientCheck(file) {
     const ext = (file.name.split('.').pop() || '').toLowerCase();
-    if (!['csv', 'json'].includes(ext)) return "Format non accepté : seuls les fichiers .csv et .json sont acceptés.";
+    if (!['csv', 'xlsx', 'json'].includes(ext)) return 'Format non accepté : seuls les fichiers CSV, Excel (.xlsx) et JSON sont acceptés.';
     const chosen = $('file-type').value;
     if (chosen !== 'auto' && chosen !== ext) return `Le fichier est un .${ext} mais le type choisi est ${chosen.toUpperCase()}.`;
     if (file.size === 0) return 'Le fichier est vide.';
@@ -172,7 +172,11 @@
   $('file-input').addEventListener('change', (e) => chooseFile(e.target.files[0]));
   $('btn-clear').addEventListener('click', resetSelection);
   $('btn-send').addEventListener('click', send);
-  $('file-type').addEventListener('change', () => { if (selected) chooseFile(selected); });
+  $('file-type').addEventListener('change', () => {
+    const type = $('file-type').value;
+    $('file-input').accept = type === 'auto' ? '.csv,.xlsx,.json' : '.' + type;
+    if (selected) chooseFile(selected);
+  });
 
   initTable();
   loadFiles();

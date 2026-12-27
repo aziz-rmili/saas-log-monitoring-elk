@@ -5,7 +5,7 @@ info:
   description: |
     API REST du projet **Monitoring et analyse de logs avec la stack ELK**.
 
-    Flux : dépôt d'un fichier (CSV ou JSON) -> validation -> métadonnées dans MongoDB ->
+    Flux : dépôt d'un fichier (CSV, Excel ou JSON) -> validation -> métadonnées dans MongoDB ->
     indexation automatique par Logstash dans Elasticsearch -> recherche avec filtres.
 
     Utiliser le bouton **Try it out** de chaque opération pour la tester.
@@ -21,6 +21,10 @@ tags:
     description: Recherche dans les logs indexés
   - name: Statistiques
     description: Indicateurs globaux et historique des recherches
+  - name: Alertes
+    description: Règles d'alerte et notifications
+  - name: IA
+    description: Détection d'anomalies
 paths:
   /health:
     get:
@@ -46,7 +50,7 @@ paths:
   /api/v1/files:
     post:
       tags: [Fichiers]
-      summary: Déposer un fichier de logs (CSV ou JSON)
+      summary: Déposer un fichier de logs (CSV, Excel ou JSON)
       description: |
         Le fichier est validé avant d'être enregistré. Avec `dry_run=true`, il est seulement
         contrôlé (rien n'est enregistré ni indexé) et un aperçu est renvoyé.
@@ -63,7 +67,7 @@ paths:
                 file:
                   type: string
                   format: binary
-                  description: Fichier `.csv` ou `.json`
+                  description: Fichier `.csv`, `.xlsx` ou `.json`
                 dry_run:
                   type: boolean
                   default: false
@@ -167,6 +171,9 @@ paths:
         Le texte `q` cherche dans le message (tous les mots doivent y figurer).
         Les résultats sont gardés 60 secondes en cache (`cached: true`).
       parameters:
+        - { name: mode, in: query, schema: { type: string, enum: [all, any] }, description: Tous les mots ou au moins un }
+        - { name: exact, in: query, schema: { type: boolean }, description: Désactive la correction orthographique }
+        - { name: file, in: query, schema: { type: string }, description: Fichier(s) source, séparés par une virgule }
         - $ref: "#/components/parameters/FilterQ"
         - $ref: "#/components/parameters/FilterLevel"
         - $ref: "#/components/parameters/FilterService"
@@ -205,6 +212,9 @@ paths:
         Renvoie un fichier CSV (UTF-8) contenant au plus 5 000 logs. Un texte commençant par `=`, `+`, `-` ou `@`
         est préfixé d'une apostrophe pour éviter qu'Excel le prenne pour une formule.
       parameters:
+        - { name: mode, in: query, schema: { type: string, enum: [all, any] }, description: Tous les mots ou au moins un }
+        - { name: exact, in: query, schema: { type: boolean }, description: Désactive la correction orthographique }
+        - { name: file, in: query, schema: { type: string }, description: Fichier(s) source, séparés par une virgule }
         - $ref: "#/components/parameters/FilterQ"
         - $ref: "#/components/parameters/FilterLevel"
         - $ref: "#/components/parameters/FilterService"
@@ -311,6 +321,104 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/filters:
+    get:
+      tags: [Logs]
+      summary: Valeurs proposées par les listes de filtres
+      responses:
+        "200":
+          description: Succès
+  /api/v1/alerts:
+    get:
+      tags: [Alertes]
+      summary: Alertes déclenchées
+      responses:
+        "200":
+          description: Succès
+  /api/v1/alerts/check:
+    post:
+      tags: [Alertes]
+      summary: Vérifier les règles immédiatement
+      responses:
+        "200":
+          description: Succès
+  /api/v1/alerts/rules:
+    get:
+      tags: [Alertes]
+      summary: Lister les règles
+      responses:
+        "200":
+          description: Succès
+    post:
+      tags: [Alertes]
+      summary: Créer une règle
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: { name: "Lenteur", metric: slow_requests, threshold: 5, latency_ms: 3000, window_minutes: 15 }
+      responses:
+        "201":
+          description: Succès
+  /api/v1/alerts/rules/{rule_id}:
+    patch:
+      tags: [Alertes]
+      summary: Activer ou désactiver une règle
+      parameters:
+        - { name: rule_id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: { enabled: false }
+      responses:
+        "200":
+          description: Succès
+    delete:
+      tags: [Alertes]
+      summary: Supprimer une règle
+      parameters:
+        - { name: rule_id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204":
+          description: Succès
+  /api/v1/webhook-demo:
+    get:
+      tags: [Alertes]
+      summary: Messages reçus par le webhook de démonstration
+      responses:
+        "200":
+          description: Succès
+    post:
+      tags: [Alertes]
+      summary: Recevoir une notification (démonstration)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object }
+            example: { text: "alerte" }
+      responses:
+        "201":
+          description: Succès
+  /api/v1/anomalies:
+    get:
+      tags: [IA]
+      summary: Résultats de la détection d'anomalies
+      parameters:
+        - { name: all, in: query, schema: { type: boolean }, description: Toutes les tranches }
+      responses:
+        "200":
+          description: Succès
+  /api/v1/anomalies/run:
+    post:
+      tags: [IA]
+      summary: Relancer le modèle Isolation Forest
+      responses:
+        "200":
+          description: Succès
 components:
   parameters:
     FilterQ:
@@ -336,8 +444,8 @@ components:
     FilterHttpStatus:
       name: http_status
       in: query
-      description: Code HTTP exact (100 à 599)
-      schema: { type: integer, minimum: 100, maximum: 599, example: 500 }
+      description: Code(s) HTTP (100 à 599), séparés par une virgule
+      schema: { type: string, example: "500,503" }
     FilterFrom:
       name: from
       in: query

@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Alertes{% endblock %}
+{% block crumb_items %}<li class="breadcrumb-item active" aria-current="page">Alertes</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+  <div>
+    <h1 class="h3 mb-0">Alertes</h1>
+    <p class="text-muted mb-0">Les règles sont vérifiées chaque minute par le worker d'alerting.</p>
+  </div>
+  <button type="button" class="btn btn-primary" id="btn-check">Vérifier maintenant</button>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header">Nouvelle règle</div>
+  <form class="card-body row g-2 align-items-end" id="rule-form">
+    <div class="col-md-3"><label class="form-label" for="name">Nom</label><input class="form-control" id="name" required maxlength="80"></div>
+    <div class="col-md-3"><label class="form-label" for="metric">Mesure</label>
+      <select class="form-select" id="metric">
+        <option value="slow_requests">Requêtes lentes (nombre)</option>
+        <option value="errors">Erreurs (nombre)</option>
+        <option value="error_rate">Taux d'erreurs (%)</option>
+      </select></div>
+    <div class="col-6 col-md-1"><label class="form-label" for="threshold">Seuil</label><input type="number" class="form-control" id="threshold" min="1" value="5"></div>
+    <div class="col-6 col-md-2"><label class="form-label" for="latency_ms">Lente au-delà de</label>
+      <select class="form-select" id="latency_ms"><option value="1000">1 s</option><option value="2000">2 s</option><option value="3000" selected>3 s</option><option value="5000">5 s</option></select></div>
+    <div class="col-6 col-md-1"><label class="form-label" for="window_minutes">Fenêtre</label>
+      <select class="form-select" id="window_minutes"><option value="5">5 min</option><option value="15" selected>15 min</option><option value="60">1 h</option></select></div>
+    <div class="col-6 col-md-2"><label class="form-label" for="service">Service</label><select class="form-select" id="service"><option value="">Tous</option></select></div>
+    <div class="col-12"><button class="btn btn-success" type="submit">Ajouter la règle</button></div>
+  </form>
+</div>
+
+<div class="card mb-3"><div class="card-header">Règles</div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Nom</th><th>Condition</th><th>Fenêtre</th><th>Service</th><th>Active</th><th></th></tr></thead>
+    <tbody id="rules"></tbody></table></div></div>
+
+<div class="card mb-3"><div class="card-header">Alertes déclenchées</div>
+  <div class="table-responsive"><table class="table align-middle mb-0">
+    <thead><tr><th>Date</th><th>Règle</th><th>Valeur mesurée</th><th>Seuil</th><th>Notification</th></tr></thead>
+    <tbody id="history"></tbody></table></div></div>
+
+<div class="card mb-3"><div class="card-header">Messages reçus par le webhook de démonstration</div>
+  <ul class="list-group list-group-flush" id="webhooks"></ul></div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/alerts.js') }}"></script>{% endblock %}

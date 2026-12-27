@@ -34,3 +34,10 @@ KIBANA_PUBLIC_URL = os.getenv("KIBANA_PUBLIC_URL", "http://localhost:5601")
 # Chemin du dashboard Kibana affiché dans la page « Kibana » (par défaut : la liste des dashboards).
 # Pour ouvrir directement le vôtre : /app/dashboards#/view/<identifiant-du-dashboard>
 KIBANA_DASHBOARD_PATH = os.getenv("KIBANA_DASHBOARD_PATH", "/app/dashboards")
+
+# Alerting (worker) et module IA
+ALERT_INTERVAL_SECONDS = int(os.getenv("ALERT_INTERVAL_SECONDS", "60"))
+ALERT_WEBHOOK_URL = os.getenv("ALERT_WEBHOOK_URL", "")
+ANOMALY_INTERVAL_SECONDS = int(os.getenv("ANOMALY_INTERVAL_SECONDS", "600"))
+ANOMALY_DAYS = int(os.getenv("ANOMALY_DAYS", "30"))
+ANOMALY_CONTAMINATION = float(os.getenv("ANOMALY_CONTAMINATION", "0.03"))   # part de tranches jugées anormales

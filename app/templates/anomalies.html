@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Anomalies IA{% endblock %}
+{% block head_css %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/dataTables.bootstrap5.min.css') }}">{% endblock %}
+{% block crumb_items %}<li class="breadcrumb-item active" aria-current="page">Anomalies IA</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+  <div>
+    <h1 class="h3 mb-0">Détection d'anomalies (Isolation Forest)</h1>
+    <p class="text-muted mb-0">Chaque service est observé par tranches de 15 minutes et comparé à ses habitudes.</p>
+  </div>
+  <button type="button" class="btn btn-primary" id="btn-run">Relancer l'analyse</button>
+</div>
+<div class="alert alert-secondary" id="summary">Chargement…</div>
+<div class="card mb-3"><div class="card-body">
+  <table id="anomaly-table" class="table table-hover align-middle w-100">
+    <thead><tr><th>Début de tranche</th><th>Service</th><th>Score</th><th>Signe principal</th><th>Logs</th><th>Erreurs</th><th>p95 (ms)</th><th></th></tr></thead>
+  </table>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/dataTables.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/dataTables.bootstrap5.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/anomalies.js') }}"></script>
+{% endblock %}

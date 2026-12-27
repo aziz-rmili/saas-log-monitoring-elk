@@ -13,6 +13,8 @@ PAGES = [
     ("/results", "Résultats de la recherche"),
     ("/history", "Historique des recherches"),
     ("/kibana", "Dashboard Kibana"),
+    ("/alerts", "Alertes"),
+    ("/anomalies", "Détection d"),
 ]
 
 

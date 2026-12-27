@@ -1,6 +1,8 @@
 import io
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 
 def post_file(client, name, content, **extra):
     data = {"file": (io.BytesIO(content.encode("utf-8")), name), **extra}
@@ -209,3 +211,46 @@ def test_service_indisponible_repond_503(client, monkeypatch):
 
 def test_page_d_accueil_et_health_existent_toujours(client):
     assert client.get("/health").status_code in (200, 503)
+
+
+# ---------- Excel et formats refusés ----------
+
+def _xlsx(rows):
+    from openpyxl import Workbook
+    workbook = Workbook()
+    for row in rows:
+        workbook.active.append(row)
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def _post_bytes(client, name, content, **extra):
+    data = {"file": (io.BytesIO(content), name), **extra}
+    return client.post("/api/v1/files", data=data, content_type="multipart/form-data")
+
+
+def test_upload_excel_converti_en_csv(client, upload_dir):
+    header = ["@timestamp", "level", "service", "endpoint", "http_status",
+              "response_time_ms", "user_id", "client_ip", "message"]
+    row = [datetime(2026, 11, 7, 10, 30), "ERROR", "billing", "/x", 500.0, 12.5, "u1", "1.2.3.4", "Timeout"]
+    resp = _post_bytes(client, "logs.xlsx", _xlsx([header, row]))
+    assert resp.status_code == 201
+    stored = resp.get_json()["file"]["stored_name"]
+    assert stored.endswith("_logs.csv")
+    lines = (upload_dir / stored).read_text(encoding="utf-8").splitlines()
+    assert lines[1] == "2026-11-07T10:30:00.000Z,ERROR,billing,/x,500,12.5,u1,1.2.3.4,Timeout"
+    assert not list(upload_dir.glob("*.part"))
+
+
+def test_upload_excel_mauvais_en_tete_ou_illisible(client, upload_dir):
+    assert _post_bytes(client, "a.xlsx", _xlsx([["a", "b"], [1, 2]])).status_code == 400
+    resp = _post_bytes(client, "faux.xlsx", b"%PDF-1.4 pas un classeur")
+    assert resp.status_code == 400 and "Excel" in resp.get_json()["error"]
+    assert list(upload_dir.iterdir()) == []
+
+
+@pytest.mark.parametrize("name", ["doc.pdf", "old.xls", "notes.txt", "image.png"])
+def test_formats_non_acceptes(client, upload_dir, name):
+    assert _post_bytes(client, name, b"x").status_code == 400
+    assert list(upload_dir.iterdir()) == []

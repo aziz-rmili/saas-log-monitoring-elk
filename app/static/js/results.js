@@ -1,7 +1,7 @@
 /* Page de résultats : tableau DataTables en mode « serveur » (50 logs par page, tri, détails, export CSV). */
 (function () {
   const $ = (id) => document.getElementById(id);
-  const FILTER_KEYS = ['q', 'level', 'service', 'endpoint', 'http_status', 'from', 'to'];
+  const FILTER_KEYS = ['q', 'mode', 'exact', 'level', 'service', 'endpoint', 'http_status', 'file', 'from', 'to'];
   const SORT_COLUMNS = ['@timestamp', 'level', 'service'];     // colonnes triables (index 0 à 2)
   const MAX_WINDOW = 10000;
   const FIELDS = ['@timestamp', 'level', 'service', 'endpoint', 'http_status', 'response_time_ms', 'user_id', 'client_ip', 'source_file', 'message', 'id', 'index'];
@@ -14,9 +14,9 @@
   FILTER_KEYS.forEach((k) => { if (qs.get(k)) filters.set(k, qs.get(k)); });
 
   // récapitulatif des filtres et liens
-  const NAMES = { q: 'texte', level: 'niveau', service: 'service', endpoint: 'endpoint', http_status: 'code', from: 'du', to: 'au' };
+  const NAMES = { mode: 'mots', exact: 'sans correction', file: 'fichier', q: 'texte', level: 'niveau', service: 'service', endpoint: 'endpoint', http_status: 'code', from: 'du', to: 'au' };
   $('filter-chips').innerHTML = filters.toString()
-    ? [...filters.entries()].map(([k, v]) => `<span class="badge text-bg-light border fs-6 fw-normal">${LM.esc(NAMES[k])} : <strong>${LM.esc(v)}</strong></span>`).join('')
+    ? [...filters.entries()].map(([k, v]) => `<span class="badge text-bg-light border fs-6 fw-normal">${LM.esc(NAMES[k])} : <strong>${LM.esc(k === 'mode' && v === 'any' ? 'au moins un' : v)}</strong></span>`).join('')
     : '<span class="text-muted">Aucun filtre : tous les logs</span>';
   $('btn-edit').href = '/search' + (filters.toString() ? '?' + filters.toString() : '');
 
@@ -56,6 +56,14 @@
       try {
         const r = await LM.api('/api/v1/logs?' + p.toString());
         $('result-summary').innerHTML = `<strong>${LM.fmtNumber(r.total)}</strong> résultat${r.total > 1 ? 's' : ''} · trouvé${r.total > 1 ? 's' : ''} en ${LM.fmtNumber(r.took_ms)} ms${r.cached ? ' (depuis le cache)' : ''}`;
+        const note = $('spelling-note');
+        note.classList.toggle('d-none', !r.corrected_query);
+        if (r.corrected_query) {
+          const exact = new URLSearchParams(filters);
+          exact.set('exact', '1');
+          note.innerHTML = `Résultats pour <strong>${LM.esc(r.corrected_query)}</strong> (orthographe corrigée). `
+            + `<a href="/results?${LM.esc(exact.toString())}">Chercher exactement « ${LM.esc(filters.get('q'))} »</a>`;
+        }
         $('limit-note').classList.toggle('d-none', r.total <= MAX_WINDOW);
         const total = Math.min(r.total, MAX_WINDOW);
         callback({ draw: data.draw, recordsTotal: total, recordsFiltered: total, data: r.items });

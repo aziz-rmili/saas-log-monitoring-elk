@@ -47,3 +47,6 @@ table.dataTable td, table.dataTable th { vertical-align: middle; }
 /* petits écrans : les tableaux défilent dans leur cadre au lieu d'élargir la page */
 .dt-container .dt-layout-cell.dt-layout-full, .dt-container .dt-layout-table { overflow-x: auto; max-width: 100%; }
 .card-body { min-width: 0; }
+
+/* listes de filtres */
+.filter-menu { max-height: 260px; overflow: auto; min-width: 100%; }

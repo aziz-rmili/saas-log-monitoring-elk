@@ -16,6 +16,7 @@
         <select id="file-type" class="form-select">
           <option value="auto" selected>Détecter automatiquement</option>
           <option value="csv">CSV</option>
+          <option value="xlsx">Excel (.xlsx)</option>
           <option value="json">JSON (un objet par ligne)</option>
         </select>
       </div>
@@ -23,8 +24,8 @@
       <div id="dropzone" class="dropzone" tabindex="0" role="button"
            aria-label="Zone de dépôt : glisser un fichier ou cliquer pour le choisir">
         <div class="dropzone-title">Glissez votre fichier ici</div>
-        <div class="text-muted small">ou cliquez pour le choisir · CSV ou JSON · {{ max_upload_mb }} Mo maximum</div>
-        <input type="file" id="file-input" class="d-none" accept=".csv,.json">
+        <div class="text-muted small">ou cliquez pour le choisir · CSV, Excel (.xlsx) ou JSON · {{ max_upload_mb }} Mo maximum</div>
+        <input type="file" id="file-input" class="d-none" accept=".csv,.xlsx,.json">
       </div>
 
       <div id="file-info" class="d-none mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -53,6 +54,7 @@
         <p class="mb-2"><strong>CSV</strong> : première ligne = en-tête, avec exactement ces colonnes :</p>
         <pre class="code-box">@timestamp,level,service,endpoint,http_status,
 response_time_ms,user_id,client_ip,message</pre>
+        <p class="mb-2"><strong>Excel</strong> : mêmes colonnes, sur la première feuille (.xlsx uniquement).</p>
         <p class="mb-2"><strong>JSON</strong> : un objet par ligne, avec au moins
           <code>@timestamp</code>, <code>level</code>, <code>service</code>, <code>message</code>.</p>
         <p class="mb-0 text-muted">Niveaux acceptés : DEBUG, INFO, WARNING, ERROR, CRITICAL. Dates au format ISO 8601.

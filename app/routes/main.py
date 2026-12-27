@@ -91,6 +91,16 @@ def kibana():
     return render_template("kibana.html")
 
 
+@main_bp.route("/alerts")
+def alerts():
+    return render_template("alerts.html")
+
+
+@main_bp.route("/anomalies")
+def anomalies():
+    return render_template("anomalies.html")
+
+
 @main_bp.route("/health")
 def health():
     services = run_checks()
