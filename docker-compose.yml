@@ -46,6 +46,7 @@ services:
     volumes:
       - ./logstash/pipeline:/usr/share/logstash/pipeline:ro
       - ./uploads:/usr/share/logstash/uploads:ro
+      - ./elasticsearch:/usr/share/logstash/templates:ro
       - logstash_data:/usr/share/logstash/data     # mémoire des fichiers déjà lus (sincedb)
     depends_on:
       elasticsearch:
@@ -86,6 +87,7 @@ services:
       - ES_HOST=http://elasticsearch:9200
       - MONGO_URI=mongodb://mongodb:27017
       - REDIS_HOST=redis
+      - KIBANA_DASHBOARD_PATH=/app/dashboards#/view/saas-dashboard
     ports:
       - "8000:8000"
     volumes:

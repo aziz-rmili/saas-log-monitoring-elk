@@ -9,13 +9,14 @@
       "properties": {
         "@timestamp":       { "type": "date" },
         "level":            { "type": "keyword" },
-        "service":          { "type": "keyword" },
-        "endpoint":         { "type": "keyword" },
+        "service":          { "type": "keyword", "copy_to": "search_text" },
+        "endpoint":         { "type": "keyword", "copy_to": "search_text" },
         "http_status":      { "type": "integer" },
         "response_time_ms": { "type": "float" },
         "user_id":          { "type": "keyword" },
         "client_ip":        { "type": "ip" },
-        "message":          { "type": "text" },
+        "message":          { "type": "text", "copy_to": "search_text" },
+        "search_text":      { "type": "text" },
         "source_file":      { "type": "keyword" }
       }
     }

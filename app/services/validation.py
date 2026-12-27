@@ -88,6 +88,8 @@ def _validate_csv(path) -> dict:
             count += 1
             if len(row) != len(CSV_COLUMNS):
                 errors.append(f"ligne {line_no} : {len(row)} colonnes au lieu de {len(CSV_COLUMNS)}")
+            elif any("\n" in value or "\r" in value for value in row):
+                errors.append(f"ligne {line_no} : une valeur contient un retour à la ligne (un log par ligne)")
             else:
                 rec = dict(zip(CSV_COLUMNS, row))
                 errors += check_record(rec, line_no)

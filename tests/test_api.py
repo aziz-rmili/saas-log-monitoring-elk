@@ -100,6 +100,21 @@ def test_statut_erreur_apres_delai(client, es, db, csv_ok):
     assert client.get("/api/v1/files").get_json()["items"][0]["status"] == "erreur"
 
 
+def test_indexation_partielle_passe_en_erreur_apres_delai(client, es, db, csv_ok):
+    post_file(client, "a.csv", csv_ok)
+    old = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=2)
+    db.files.update_many({}, {"$set": {"uploaded_at": old}})
+    es.count_value = 1
+    item = client.get("/api/v1/files").get_json()["items"][0]
+    assert item["status"] == "erreur" and item["nb_logs"] == 1
+
+
+def test_csv_avec_message_sur_deux_lignes_refuse(client, upload_dir, csv_ok):
+    resp = post_file(client, "a.csv", csv_ok.replace("User authenticated", '"User\nauthenticated"'))
+    assert resp.status_code == 400 and "retour à la ligne" in resp.get_json()["details"][0]
+    assert list(upload_dir.iterdir()) == []
+
+
 def test_detail_fichier_et_introuvable(client, csv_ok):
     file_id = post_file(client, "a.csv", csv_ok).get_json()["file"]["id"]
     assert client.get(f"/api/v1/files/{file_id}").status_code == 200

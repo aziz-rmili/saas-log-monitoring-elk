@@ -77,10 +77,10 @@ def _refresh_status(db, doc: dict) -> dict:
     update = {}
     if count >= doc["nb_lines"]:
         update = {"status": STATUS_INDEXED, "nb_logs": count, "indexed_at": _utcnow()}
+    elif _utcnow() - doc["uploaded_at"] > timedelta(minutes=config.INDEXING_TIMEOUT_MIN):
+        update = {"status": STATUS_ERROR, "nb_logs": count}  # rien ou seulement une partie indexée
     elif count > 0:
         update = {"nb_logs": count}  # indexation en cours
-    elif _utcnow() - doc["uploaded_at"] > timedelta(minutes=config.INDEXING_TIMEOUT_MIN):
-        update = {"status": STATUS_ERROR}
     if update:
         db.files.update_one({"_id": doc["_id"]}, {"$set": update})
         doc = {**doc, **update}
