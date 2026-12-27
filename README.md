@@ -11,12 +11,14 @@ consultables dans Kibana et dans l'application web Flask. Tout tourne avec Docke
 | MongoDB 7 | Métadonnées des fichiers, historique des recherches | 27017 |
 | Redis 7 | Cache | 6379 |
 | Webapp (Flask) | Interface web et API | 8000 |
+| Alerting (worker) | Règles d'alerte, email, détection d'anomalies | — |
+| kibana-setup | Importe le dashboard puis s'arrête | — |
 
 ## Structure du projet
 
 ```
 saas-log-monitoring-elk/
-├── docker-compose.yml        # les 6 services
+├── docker-compose.yml        # tous les services
 ├── .env.example              # variables (copier en .env)
 ├── app/                      # application Flask
 │   ├── routes/               #   main.py (pages web, /health), api.py (API REST /api/v1), docs.py (Swagger)
@@ -81,7 +83,7 @@ Puis dans PowerShell : `wsl --shutdown`, et rouvrez Ubuntu.
 
 ```bash
 cd ~
-git clone https://github.com/<votre-compte>/saas-log-monitoring-elk.git
+git clone https://github.com/aziz-rmili/saas-log-monitoring-elk.git
 cd saas-log-monitoring-elk
 ```
 
@@ -104,25 +106,43 @@ curl http://localhost:8000/health          # {"status":"healthy", ...}
 
 Dans le navigateur Windows : http://localhost:5601 (Kibana) et http://localhost:8000 (application).
 
-### 7. Créer le template, générer et injecter des logs de test
+### 7. Générer et injecter des logs de test
 
 ```bash
 sudo apt update && sudo apt install -y python3-venv
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r scripts/requirements.txt
 
-bash scripts/init_elasticsearch.sh         # 1) template d'index logs-*
-python scripts/generate_logs.py            # 2) crée data/logs_test.csv et data/logs_test.json
-
-# 3) déposer le fichier via l'API : validation, enregistrement dans MongoDB, indexation par Logstash
+python scripts/generate_logs.py        # 200 000 logs avec incidents dans data/
 curl -F "file=@data/logs_test.csv" http://localhost:8000/api/v1/files
 ```
 
-Après quelques instants, le fichier passe de `en_attente` à `indexé` :
-```bash
-curl http://localhost:8000/api/v1/files
-curl "http://localhost:9200/logs-*/_count?pretty"     # "count" : 10000
-```
+Le mapping Elasticsearch et le dashboard Kibana sont créés automatiquement au démarrage.
+L'indexation des 200 000 logs prend quelques minutes : le fichier passe de `en_attente` à `indexé`.
+
+## Alertes par email
+
+1. Compte Google : activer la validation en deux étapes, puis créer un mot de passe d'application sur
+   <https://myaccount.google.com/apppasswords>.
+2. Renseigner dans `.env` : `SMTP_USER`, `SMTP_PASSWORD`, `ALERT_EMAIL_TO` (ce fichier n'est pas versionné).
+3. `docker compose up -d`, puis page **Alertes** > « Envoyer un email de test ».
+
+Démonstration d'une alerte : `python3 scripts/simulate_incident.py` (email en moins de deux minutes).
+
+## Module IA : détection d'anomalies (Isolation Forest)
+
+Chaque service est observé par tranches de 15 minutes (volume, taux d'erreurs, temps moyen, p95), comparées à
+ses habitudes. Page **Anomalies IA** > « Relancer l'analyse » (aussi relancée toutes les 10 minutes).
+
+**Pourquoi ce modèle :** aucun log n'est étiqueté « incident » (apprentissage non supervisé) ; il repère des
+combinaisons inhabituelles qu'un seuil fixe ne voit pas ; il est léger (scikit-learn, sans GPU).
+
+Mesure sur les 42 incidents injectés (`python3 scripts/evaluate_model.py`, données simulées) :
+
+| Méthode | Précision | Rappel | F1 | Incidents détectés |
+|---|---|---|---|---|
+| Isolation Forest | 0,56 | 0,81 | 0,66 | 42 / 42 |
+| Règle fixe (p95 > 3 s ou erreurs > 15 %) | 0,58 | 0,29 | 0,39 | 17 / 42 |
 
 ## Interface web (semaine 4)
 
@@ -133,10 +153,12 @@ depuis l'API REST, et les bibliothèques (Bootstrap, Chart.js, DataTables) sont 
 | Page | Adresse | Contenu |
 |---|---|---|
 | Accueil | `/` | Indicateurs (logs, erreurs, fichiers), graphiques Chart.js, derniers logs, état des services |
-| Upload | `/upload` | Glisser-déposer, contrôle du fichier, aperçu des 10 premières lignes, progression, liste des fichiers (filtres par statut et date) |
-| Recherche | `/search` | Texte libre, niveaux, service, dates, filtres avancés, dernières recherches |
+| Upload | `/upload` | CSV, Excel (.xlsx) ou JSON : glisser-déposer, contrôle du fichier, aperçu des 10 premières lignes, progression, liste des fichiers (filtres par statut et date) |
+| Recherche | `/search` | Texte libre multi-mots avec correction des fautes, filtres à cocher, périodes rapides |
 | Résultats | `/results` | Tableau paginé (50 par page) et triable, détail d'un log, export CSV |
 | Historique | `/history` | Recherches enregistrées dans MongoDB, bouton « Relancer » |
+| Alertes | `/alerts` | Règles, alertes déclenchées, email de test |
+| Anomalies IA | `/anomalies` | Tranches jugées anormales par le modèle |
 | Kibana | `/kibana` | Dashboard Kibana intégré (voir [`docs/kibana_guide.md`](docs/kibana_guide.md)) |
 
 ## API REST (semaine 3)
@@ -149,13 +171,17 @@ avec le bouton *Try it out*. La spécification est dans `app/openapi.yaml`. Les 
 
 | Méthode | Route | Rôle |
 |---|---|---|
-| POST | `/files` | Dépose un fichier CSV ou JSON Lines (champ `file`). `dry_run=true` : valide et affiche l'aperçu sans enregistrer |
+| POST | `/files` | Dépose un fichier CSV, Excel ou JSON Lines (champ `file`). `dry_run=true` : valide et affiche l'aperçu sans enregistrer |
 | GET | `/files` | Liste des fichiers avec leur statut (`en_attente`, `indexé`, `erreur`) |
 | GET | `/files/<id>` | Détail d'un fichier |
-| GET | `/logs` | Recherche : `q`, `level`, `service`, `endpoint`, `http_status`, `from`, `to`, `sort`, `order`, `page`, `size` |
+| GET | `/logs` | Recherche : `q`, `mode`, `exact`, `file`, `level`, `service`, `endpoint`, `http_status`, `from`, `to`, `sort`, `order`, `page`, `size` |
 | GET | `/logs/export` | Export CSV des résultats d'une recherche (mêmes filtres que `/logs`, 5 000 lignes au plus) |
 | GET | `/logs/<id>` | Détail d'un log |
 | GET | `/stats` | Statistiques (total, erreurs, requêtes lentes, répartition par niveau et par service, courbe par jour) |
+| GET | `/filters` | Valeurs des listes de filtres |
+| GET/POST/PATCH/DELETE | `/alerts/rules` | Règles d'alerte |
+| GET | `/alerts` · POST `/alerts/check`, `/alerts/test-email` | Alertes et email de test |
+| GET | `/anomalies` · POST `/anomalies/run` | Module IA |
 | GET | `/searches` | Historique des dernières recherches |
 
 Exemples :
@@ -166,7 +192,7 @@ curl "http://localhost:8000/api/v1/logs?q=timeout&from=2026-11-01&to=2026-11-07"
 curl http://localhost:8000/api/v1/stats
 ```
 
-Règles : formats CSV et JSON Lines, 100 Mo maximum, UTF-8 sans BOM. Un CSV doit avoir l'en-tête
+Règles : formats CSV, Excel (.xlsx) et JSON Lines, 100 Mo maximum, UTF-8 sans BOM. Un CSV doit avoir l'en-tête
 `@timestamp,level,service,endpoint,http_status,response_time_ms,user_id,client_ip,message` ;
 un JSON doit contenir au moins `@timestamp`, `level`, `service` et `message`.
 Un fichier invalide est refusé avec le détail des lignes en cause et n'est jamais envoyé à Logstash.
@@ -175,7 +201,7 @@ Un fichier invalide est refusé avec le détail des lignes en cause et n'est jam
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                      # 100 tests, sans aucun conteneur (MongoDB, Redis et Elasticsearch sont simulés)
+pytest                      # 138 tests, sans aucun conteneur (MongoDB, Redis et Elasticsearch sont simulés)
 ```
 
 ## Remise à zéro des logs
@@ -184,12 +210,11 @@ pytest                      # 100 tests, sans aucun conteneur (MongoDB, Redis et
 bash scripts/reset_logs.sh  # supprime les index logs-* d'Elasticsearch
 ```
 
-### 8. Voir les données dans Kibana
+## Voir les données dans Kibana
 
 1. Ouvrir http://localhost:5601
-2. Menu > Stack Management > Data Views > *Create data view*
-3. Nom et motif : `logs-*`, champ de temps : `@timestamp` (période : 7 derniers jours)
-4. Menu > Discover : les logs s'affichent
+2. Menu > Dashboards > *Dashboard SaaS - Monitoring des logs* (importé automatiquement)
+3. Menu > Discover, data view `logs-*` : les logs s'affichent
 
 ## Commandes utiles
 
@@ -211,6 +236,10 @@ bash scripts/reset_logs.sh  # supprime les index logs-* d'Elasticsearch
 | Port déjà utilisé | Changer le port à gauche dans `docker-compose.yml` (ex. `"8001:8000"`) |
 | Kibana n'affiche aucune donnée | Élargir la période en haut à droite, vérifier le count avec curl |
 | Logstash n'indexe pas | `docker compose logs logstash` ; vérifier que le fichier est bien dans `uploads/` |
+
+## Intégration continue
+
+`.github/workflows/ci.yml` : tests avec couverture minimale de 70 %, puis construction de l'image Docker.
 
 ## Travail avec Git et Jira
 

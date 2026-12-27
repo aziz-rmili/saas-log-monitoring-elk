@@ -37,12 +37,11 @@ montre la requête et la réponse (dossier `captures/swagger/`).
 | 24 | `DELETE /api/v1/alerts/rules/{rule_id}` | Supprimer une règle | `rule_id` = rule | 204 | 204 ✅ | `24_supprimer_regle.png` |
 | 25 | `POST /api/v1/alerts/check` | Vérifier les règles | aucun | 200 | 200 ✅ | `25_verifier_alertes.png` |
 | 26 | `GET /api/v1/alerts` | Alertes déclenchées | aucun | 200 | 200 ✅ | `26_alertes.png` |
-| 27 | `POST /api/v1/webhook-demo` | Recevoir une notification | corps JSON | 201 | 201 ✅ | `27_webhook_post.png` |
-| 28 | `GET /api/v1/webhook-demo` | Messages reçus | aucun | 200 | 200 ✅ | `28_webhook_get.png` |
-| 29 | `POST /api/v1/anomalies/run` | Lancer le modèle IA | aucun | 200 | 200 ✅ | `29_lancer_ia.png` |
-| 30 | `GET /api/v1/anomalies` | Résultats du modèle | aucun | 200 | 200 ✅ | `30_anomalies.png` |
+| 27 | `POST /api/v1/alerts/test-email` | Envoyer un email de test (serveur SMTP local) | aucun | 200 | 200 ✅ | `27_email_test.png` |
+| 28 | `POST /api/v1/anomalies/run` | Lancer le modèle IA | aucun | 200 | 200 ✅ | `28_lancer_ia.png` |
+| 29 | `GET /api/v1/anomalies` | Résultats du modèle | aucun | 200 | 200 ✅ | `29_anomalies.png` |
 
 ## Conclusion
 
-30 scénarios sur 30 donnent le code attendu. La cohérence entre la spécification et les routes
+29 scénarios sur 29 donnent le code attendu. La cohérence entre la spécification et les routes
 réelles est aussi vérifiée automatiquement par `tests/test_docs.py`.

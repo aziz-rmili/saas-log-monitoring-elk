@@ -7,6 +7,9 @@ Objectif de la semaine 4 : **3 visualisations** et **1 dashboard** sur les logs 
 > (`curl "http://localhost:9200/logs-*/_count?pretty"`). Kibana met plusieurs minutes à démarrer : attendre que
 > http://localhost:5601 s'affiche.
 
+> **Le data view, les 3 visualisations et le dashboard sont importés automatiquement** au démarrage
+> (`kibana/saas-dashboard.ndjson`). Les étapes ci-dessous servent à les recréer ou à les modifier à la main.
+
 ## 0. Data view (une seule fois)
 
 Menu ☰ → **Stack Management** → **Data Views** → *Create data view* :
