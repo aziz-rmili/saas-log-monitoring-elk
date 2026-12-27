@@ -6,10 +6,10 @@
   const link = (row) => {
     const start = new Date(row.start), end = new Date(start.getTime() + 15 * 60000 - 1);
     const p = new URLSearchParams({ service: row.service, from: start.toISOString(), to: end.toISOString() });
-    return `<a class="btn btn-sm btn-outline-primary" href="/results?${LM.esc(p.toString())}">Voir les logs</a>`;
+    return `<a class="btn btn-sm btn-outline-primary text-nowrap" href="/results?${LM.esc(p.toString())}">Voir les logs</a>`;
   };
   const table = new DataTable('#anomaly-table', {
-    data: [], order: [[2, 'desc']], pageLength: 20, language: LM.dtLanguage,
+    data: [], order: [[2, 'desc']], pageLength: 25, language: LM.dtLanguage,
     columns: [
       { data: 'start', render: show(LM.fmtDate), className: 'text-nowrap' },
       { data: 'service', render: show(LM.esc) },
