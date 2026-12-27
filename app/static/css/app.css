@@ -1,0 +1,49 @@
+:root {
+  --brand: #1f3a5f;
+  --brand-dark: #16294a;
+  --accent: #2a9d8f;
+}
+body { background: #f4f7fa; color: #1f2937; }
+.bg-brand { background-color: var(--brand) !important; }
+.text-brand { color: var(--brand) !important; }
+a { color: #1d5ea8; }
+.btn-primary { --bs-btn-bg: var(--brand); --bs-btn-border-color: var(--brand);
+  --bs-btn-hover-bg: var(--brand-dark); --bs-btn-hover-border-color: var(--brand-dark);
+  --bs-btn-active-bg: var(--brand-dark); --bs-btn-active-border-color: var(--brand-dark);
+  --bs-btn-disabled-bg: var(--brand); --bs-btn-disabled-border-color: var(--brand); }
+.btn-outline-primary { --bs-btn-color: var(--brand); --bs-btn-border-color: var(--brand);
+  --bs-btn-hover-bg: var(--brand); --bs-btn-hover-border-color: var(--brand);
+  --bs-btn-active-bg: var(--brand); --bs-btn-active-border-color: var(--brand); }
+.card { border-color: #d9e1ea; box-shadow: 0 1px 2px rgba(16, 24, 40, .04); }
+.card-header { background: #fff; font-weight: 600; }
+.footer-app { background: #fff; border-top: 1px solid #d9e1ea; }
+
+/* indicateurs */
+.kpi .kpi-label { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: #64748b; }
+.kpi .kpi-value { font-size: 2rem; font-weight: 700; line-height: 1.2; color: var(--brand); font-variant-numeric: tabular-nums; }
+.kpi .kpi-sub { font-size: .8rem; color: #64748b; }
+.kpi-danger .kpi-value { color: #c0392b; }
+.chart-box { position: relative; height: 280px; }
+
+/* niveaux de log */
+.badge-critical { background-color: #6d1f5c; color: #fff; }
+
+/* dépôt de fichier */
+.dropzone { border: 2px dashed #9fb3c8; border-radius: .6rem; background: #f8fafc; padding: 2rem 1rem;
+  text-align: center; cursor: pointer; transition: background .15s, border-color .15s; }
+.dropzone:hover, .dropzone:focus-visible, .dropzone.dragover { background: #eaf2fb; border-color: var(--brand); outline: none; }
+.dropzone-title { font-size: 1.15rem; font-weight: 600; color: var(--brand); }
+.code-box { background: #f1f5f9; border: 1px solid #d9e1ea; border-radius: .4rem; padding: .5rem .7rem;
+  font-size: .8rem; white-space: pre-wrap; }
+
+/* tableaux */
+.msg-cell { max-width: 38rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.dataTable td, table.dataTable th { vertical-align: middle; }
+#preview-table td, #preview-table th { white-space: nowrap; font-size: .8rem; }
+
+/* Kibana */
+.kibana-frame { width: 100%; height: 78vh; min-height: 520px; border: 0; border-radius: .375rem; background: #fff; }
+
+/* petits écrans : les tableaux défilent dans leur cadre au lieu d'élargir la page */
+.dt-container .dt-layout-cell.dt-layout-full, .dt-container .dt-layout-table { overflow-x: auto; max-width: 100%; }
+.card-body { min-width: 0; }

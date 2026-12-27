@@ -2,3 +2,4 @@
 pytest==8.3.3
 mongomock==4.2.0.post1
 fakeredis==2.25.1
+PyYAML==6.0.3

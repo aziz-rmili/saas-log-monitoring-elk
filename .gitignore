@@ -8,3 +8,4 @@ uploads/*
 !uploads/.gitkeep
 .idea/
 .vscode/
+.pytest_cache/

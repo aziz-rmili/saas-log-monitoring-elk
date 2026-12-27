@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Accueil{% endblock %} · LogMonitor</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap.min.css') }}">
+  {% block head_css %}{% endblock %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body class="d-flex flex-column min-vh-100">
+
+{% set nav_items = [('main.index', 'Accueil'), ('main.upload', 'Upload'), ('main.search', 'Recherche'),
+                    ('main.history', 'Historique'), ('main.kibana', 'Kibana')] %}
+<nav class="navbar navbar-expand-lg navbar-dark bg-brand">
+  <div class="container-xxl">
+    <a class="navbar-brand fw-semibold" href="{{ url_for('main.index') }}">LogMonitor</a>
+    <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav"
+            aria-expanded="false" aria-label="Afficher le menu">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+    <div class="collapse navbar-collapse" id="nav">
+      <ul class="navbar-nav me-auto">
+        {% for endpoint, label in nav_items %}
+          {% set active = request.endpoint == endpoint or (endpoint == 'main.search' and request.endpoint == 'main.results') %}
+          <li class="nav-item">
+            <a class="nav-link {{ 'active' if active }}" {% if active %}aria-current="page"{% endif %}
+               href="{{ url_for(endpoint) }}">{{ label }}</a>
+          </li>
+        {% endfor %}
+      </ul>
+      <a class="btn btn-sm btn-outline-light" href="/api/docs" target="_blank" rel="noopener">API (Swagger)</a>
+    </div>
+  </div>
+</nav>
+
+<main class="container-xxl flex-grow-1 py-3">
+  <nav aria-label="Fil d'Ariane">
+    <ol class="breadcrumb">
+      {% block crumbs %}
+        <li class="breadcrumb-item"><a href="{{ url_for('main.index') }}">Accueil</a></li>
+        {% block crumb_items %}{% endblock %}
+      {% endblock %}
+    </ol>
+  </nav>
+
+  <div id="alerts" aria-live="polite"></div>
+
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer-app mt-auto py-3">
+  <div class="container-xxl small text-muted d-flex flex-wrap justify-content-between gap-2">
+    <span><strong>LogMonitor</strong> · Mini-projet « Monitoring et analyse de logs » (stack ELK, scénario D : application SaaS)</span>
+    <span>Flask · Elasticsearch · Logstash · Kibana · MongoDB · Redis</span>
+  </div>
+</footer>
+
+<script>window.APP = {{ {'maxUploadMb': max_upload_mb, 'pageSize': 50} | tojson }};</script>
+<script src="{{ url_for('static', filename='vendor/jquery.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/bootstrap.bundle.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/common.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

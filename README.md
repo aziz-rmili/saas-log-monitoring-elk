@@ -19,15 +19,19 @@ saas-log-monitoring-elk/
 ├── docker-compose.yml        # les 6 services
 ├── .env.example              # variables (copier en .env)
 ├── app/                      # application Flask
-│   ├── routes/               #   main.py (accueil, /health) et api.py (API REST /api/v1)
-│   └── services/             #   validation.py, search.py, cache.py, clients.py
+│   ├── routes/               #   main.py (pages web, /health), api.py (API REST /api/v1), docs.py (Swagger)
+│   ├── services/             #   validation.py, search.py, cache.py, clients.py
+│   ├── templates/            #   pages HTML (Bootstrap 5)
+│   └── static/               #   css/, js/ et vendor/ (Bootstrap, Chart.js, DataTables, jQuery : copiés localement)
 ├── logstash/pipeline/        # pipeline Logstash (logs.conf : CSV et JSON)
 ├── elasticsearch/            # template d'index (mapping)
 ├── scripts/                  # génération de logs de test, template, remise à zéro
 ├── tests/                    # tests pytest (voir plus bas)
 ├── data/                     # logs de test générés (non versionnés)
 ├── uploads/                  # dossier surveillé par Logstash
-└── docs/                     # documentation
+├── kibana/                   # export du dashboard Kibana (saas-dashboard.ndjson)
+├── captures/                 # captures d'écran par semaine
+└── docs/                     # documentation (tests Swagger, guide Kibana)
 ```
 
 ## Installation sur Windows avec WSL 2
@@ -120,9 +124,28 @@ curl http://localhost:8000/api/v1/files
 curl "http://localhost:9200/logs-*/_count?pretty"     # "count" : 10000
 ```
 
+## Interface web (semaine 4)
+
+Ouvrir <http://localhost:8000>. Les pages sont servies par Flask ; les données sont chargées par JavaScript
+depuis l'API REST, et les bibliothèques (Bootstrap, Chart.js, DataTables) sont copiées dans `app/static/vendor`
+(l'interface fonctionne sans accès à Internet).
+
+| Page | Adresse | Contenu |
+|---|---|---|
+| Accueil | `/` | Indicateurs (logs, erreurs, fichiers), graphiques Chart.js, derniers logs, état des services |
+| Upload | `/upload` | Glisser-déposer, contrôle du fichier, aperçu des 10 premières lignes, progression, liste des fichiers (filtres par statut et date) |
+| Recherche | `/search` | Texte libre, niveaux, service, dates, filtres avancés, dernières recherches |
+| Résultats | `/results` | Tableau paginé (50 par page) et triable, détail d'un log, export CSV |
+| Historique | `/history` | Recherches enregistrées dans MongoDB, bouton « Relancer » |
+| Kibana | `/kibana` | Dashboard Kibana intégré (voir [`docs/kibana_guide.md`](docs/kibana_guide.md)) |
+
 ## API REST (semaine 3)
 
 Base : `http://localhost:8000/api/v1` — toutes les réponses sont en JSON.
+
+**Documentation interactive (Swagger) : <http://localhost:8000/api/docs>** — chaque route peut y être testée
+avec le bouton *Try it out*. La spécification est dans `app/openapi.yaml`. Les tests réalisés sont décrits dans
+[`docs/tests_swagger.md`](docs/tests_swagger.md).
 
 | Méthode | Route | Rôle |
 |---|---|---|
@@ -130,8 +153,9 @@ Base : `http://localhost:8000/api/v1` — toutes les réponses sont en JSON.
 | GET | `/files` | Liste des fichiers avec leur statut (`en_attente`, `indexé`, `erreur`) |
 | GET | `/files/<id>` | Détail d'un fichier |
 | GET | `/logs` | Recherche : `q`, `level`, `service`, `endpoint`, `http_status`, `from`, `to`, `sort`, `order`, `page`, `size` |
+| GET | `/logs/export` | Export CSV des résultats d'une recherche (mêmes filtres que `/logs`, 5 000 lignes au plus) |
 | GET | `/logs/<id>` | Détail d'un log |
-| GET | `/stats` | Statistiques (total, erreurs, requêtes lentes, répartition par niveau, courbe par jour) |
+| GET | `/stats` | Statistiques (total, erreurs, requêtes lentes, répartition par niveau et par service, courbe par jour) |
 | GET | `/searches` | Historique des dernières recherches |
 
 Exemples :
@@ -151,7 +175,7 @@ Un fichier invalide est refusé avec le détail des lignes en cause et n'est jam
 
 ```bash
 pip install -r requirements-dev.txt
-pytest                      # 63 tests, sans aucun conteneur (MongoDB, Redis et Elasticsearch sont simulés)
+pytest                      # 100 tests, sans aucun conteneur (MongoDB, Redis et Elasticsearch sont simulés)
 ```
 
 ## Remise à zéro des logs

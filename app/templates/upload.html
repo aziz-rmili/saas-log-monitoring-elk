@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Upload{% endblock %}
+{% block head_css %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/dataTables.bootstrap5.min.css') }}">{% endblock %}
+{% block crumb_items %}<li class="breadcrumb-item active" aria-current="page">Upload</li>{% endblock %}
+
+{% block content %}
+<h1 class="h3">Déposer un fichier de logs</h1>
+<p class="text-muted">Le fichier est contrôlé, puis lu automatiquement par Logstash et indexé dans Elasticsearch.</p>
+
+<div class="row g-3 mb-4">
+  <div class="col-lg-7">
+    <div class="card h-100"><div class="card-body">
+
+      <div class="mb-3">
+        <label for="file-type" class="form-label">Type de fichier</label>
+        <select id="file-type" class="form-select">
+          <option value="auto" selected>Détecter automatiquement</option>
+          <option value="csv">CSV</option>
+          <option value="json">JSON (un objet par ligne)</option>
+        </select>
+      </div>
+
+      <div id="dropzone" class="dropzone" tabindex="0" role="button"
+           aria-label="Zone de dépôt : glisser un fichier ou cliquer pour le choisir">
+        <div class="dropzone-title">Glissez votre fichier ici</div>
+        <div class="text-muted small">ou cliquez pour le choisir · CSV ou JSON · {{ max_upload_mb }} Mo maximum</div>
+        <input type="file" id="file-input" class="d-none" accept=".csv,.json">
+      </div>
+
+      <div id="file-info" class="d-none mt-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div><strong id="file-name"></strong> <span class="text-muted" id="file-size"></span></div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btn-clear">Changer de fichier</button>
+      </div>
+
+      <div id="verify-status" class="mt-3"></div>
+
+      <div id="progress-wrap" class="d-none mt-3">
+        <div class="progress" role="progressbar" aria-label="Progression de l'envoi" aria-valuemin="0" aria-valuemax="100">
+          <div class="progress-bar" id="progress-bar" style="width:0%">0 %</div>
+        </div>
+      </div>
+
+      <div class="mt-3">
+        <button type="button" class="btn btn-primary" id="btn-send" disabled>Envoyer le fichier</button>
+      </div>
+    </div></div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="card h-100">
+      <div class="card-header">Format attendu</div>
+      <div class="card-body small">
+        <p class="mb-2"><strong>CSV</strong> : première ligne = en-tête, avec exactement ces colonnes :</p>
+        <pre class="code-box">@timestamp,level,service,endpoint,http_status,
+response_time_ms,user_id,client_ip,message</pre>
+        <p class="mb-2"><strong>JSON</strong> : un objet par ligne, avec au moins
+          <code>@timestamp</code>, <code>level</code>, <code>service</code>, <code>message</code>.</p>
+        <p class="mb-0 text-muted">Niveaux acceptés : DEBUG, INFO, WARNING, ERROR, CRITICAL. Dates au format ISO 8601.
+          Un fichier invalide est refusé avec le détail des lignes en cause.</p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="preview-card" class="card mb-4 d-none">
+  <div class="card-header">Aperçu des 10 premières lignes</div>
+  <div class="table-responsive"><table class="table table-sm table-striped mb-0" id="preview-table"></table></div>
+</div>
+
+<div class="card mb-3">
+  <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <span>Fichiers déposés</span>
+    <div class="d-flex flex-wrap gap-2">
+      <select id="filter-status" class="form-select form-select-sm w-auto" aria-label="Filtrer par statut">
+        <option value="">Tous les statuts</option>
+        <option value="en_attente">En attente</option>
+        <option value="indexé">Indexé</option>
+        <option value="erreur">Erreur</option>
+      </select>
+      <input type="date" id="filter-date" class="form-control form-control-sm w-auto" aria-label="Déposés à partir du">
+    </div>
+  </div>
+  <div class="card-body">
+    <table id="files-table" class="table table-hover align-middle w-100">
+      <thead><tr><th>Nom</th><th>Date d'upload</th><th>Taille</th><th>Type</th><th>Statut</th><th>Logs indexés</th></tr></thead>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/dataTables.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/dataTables.bootstrap5.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/upload.js') }}"></script>
+{% endblock %}

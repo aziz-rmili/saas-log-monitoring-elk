@@ -1,4 +1,6 @@
 """API REST /api/v1 : upload, fichiers, recherche de logs, statistiques, historique."""
+import csv
+import io
 import os
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -6,12 +8,12 @@ from pathlib import Path
 
 from bson import ObjectId
 from bson.errors import InvalidId
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, Response, jsonify, request
 from werkzeug.utils import secure_filename
 
 import config
 from services import cache, clients, search
-from services.validation import ALLOWED_EXTENSIONS, FileValidationError, validate_file
+from services.validation import ALLOWED_EXTENSIONS, CSV_COLUMNS, FileValidationError, validate_file
 
 api_bp = Blueprint("api", __name__, url_prefix="/api/v1")
 
@@ -83,6 +85,25 @@ def _refresh_status(db, doc: dict) -> dict:
         db.files.update_one({"_id": doc["_id"]}, {"$set": update})
         doc = {**doc, **update}
     return doc
+
+
+def _record_search(params: dict, total: int) -> None:
+    """Ajoute la recherche à l'historique (MongoDB), sauf si la même vient d'être enregistrée."""
+    entry = {
+        "query": params["q"],
+        "filters": {
+            "level": params["level"], "service": params["service"], "endpoint": params["endpoint"],
+            "http_status": params["http_status"], "from": params["date_from"], "to": params["date_to"],
+        },
+    }
+    try:
+        searches = clients.get_mongo().searches
+        since = _utcnow() - timedelta(seconds=config.SEARCH_HISTORY_DEDUP_SECONDS)
+        if searches.find_one({**entry, "searched_at": {"$gte": since}}):
+            return
+        searches.insert_one({**entry, "results": total, "searched_at": _utcnow()})
+    except Exception:
+        pass  # l'historique ne doit jamais bloquer une recherche
 
 
 # ---------- fichiers ----------
@@ -177,20 +198,41 @@ def search_logs():
 
     # historique : seulement la première page d'une recherche qui a au moins un critère
     if params["page"] == 1 and search.has_criteria(params):
-        try:
-            clients.get_mongo().searches.insert_one({
-                "query": params["q"],
-                "filters": {
-                    "level": params["level"], "service": params["service"], "endpoint": params["endpoint"],
-                    "http_status": params["http_status"], "from": params["date_from"], "to": params["date_to"],
-                },
-                "results": result["total"],
-                "searched_at": _utcnow(),
-            })
-        except Exception:
-            pass  # l'historique ne doit jamais bloquer une recherche
+        _record_search(params, result["total"])
 
     return jsonify({**result, "cached": cached})
+
+
+def _csv_cell(value) -> str:
+    """Valeur de cellule CSV. Un texte commençant par = + - @ serait pris pour une formule par Excel :
+    on le préfixe d'une apostrophe (protection contre l'injection de formules)."""
+    text = "" if value is None else str(value)
+    return "'" + text if text[:1] in ("=", "+", "-", "@") else text
+
+
+@api_bp.get("/logs/export")
+def export_logs():
+    """Export CSV des résultats d'une recherche (mêmes filtres que /logs), au plus EXPORT_MAX_ROWS lignes."""
+    try:
+        params = search.normalize_params(request.args)
+    except ValueError as exc:
+        return _error(str(exc), 400)
+    params = {**params, "page": 1, "size": config.EXPORT_MAX_ROWS}
+    result = search.run_search(clients.get_es(), params)
+
+    buffer = io.StringIO()
+    buffer.write("\ufeff")  # BOM : Excel reconnaît l'UTF-8 (accents)
+    writer = csv.writer(buffer, lineterminator="\n")
+    writer.writerow(CSV_COLUMNS)
+    for item in result["items"]:
+        writer.writerow([_csv_cell(item.get(col)) for col in CSV_COLUMNS])
+
+    filename = f"logs_export_{_utcnow().strftime('%Y%m%d_%H%M%S')}.csv"
+    return Response(buffer.getvalue(), mimetype="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',
+        "X-Exported-Rows": str(len(result["items"])),
+        "X-Total-Results": str(result["total"]),
+    })
 
 
 @api_bp.get("/logs/<log_id>")

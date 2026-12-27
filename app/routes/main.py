@@ -43,9 +43,52 @@ def run_checks() -> dict:
     return services
 
 
+@main_bp.app_context_processor
+def template_globals():
+    """Valeurs disponibles dans tous les gabarits HTML."""
+    base = config.KIBANA_PUBLIC_URL.rstrip("/")
+    path = config.KIBANA_DASHBOARD_PATH
+    embed_url = base + path
+    if "#/view/" in path:  # un dashboard précis : on masque la barre de navigation de Kibana
+        embed_url += ("&" if "?" in path.split("#", 1)[1] else "?") + "embed=true"
+    return {
+        "max_upload_mb": config.MAX_UPLOAD_MB,
+        "kibana_url": base,
+        "kibana_dashboard_path": path,
+        "kibana_embed_url": embed_url,
+    }
+
+
+# ---------- pages web (les données sont chargées par JavaScript depuis l'API /api/v1) ----------
+
 @main_bp.route("/")
 def index():
-    return render_template("index.html", services=run_checks())
+    return render_template("index.html")
+
+
+@main_bp.route("/upload")
+def upload():
+    return render_template("upload.html")
+
+
+@main_bp.route("/search")
+def search():
+    return render_template("search.html")
+
+
+@main_bp.route("/results")
+def results():
+    return render_template("results.html")
+
+
+@main_bp.route("/history")
+def history():
+    return render_template("history.html")
+
+
+@main_bp.route("/kibana")
+def kibana():
+    return render_template("kibana.html")
 
 
 @main_bp.route("/health")

@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Historique{% endblock %}
+{% block head_css %}<link rel="stylesheet" href="{{ url_for('static', filename='vendor/dataTables.bootstrap5.min.css') }}">{% endblock %}
+{% block crumb_items %}<li class="breadcrumb-item active" aria-current="page">Historique</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+  <div>
+    <h1 class="h3 mb-0">Historique des recherches</h1>
+    <p class="text-muted mb-0">Les recherches effectuées sont enregistrées dans MongoDB. « Relancer » les rejoue.</p>
+  </div>
+  <a class="btn btn-primary" href="{{ url_for('main.search') }}">Nouvelle recherche</a>
+</div>
+
+<div class="card"><div class="card-body">
+  <table id="history-table" class="table table-hover align-middle w-100">
+    <thead><tr><th>Date</th><th>Texte</th><th>Filtres</th><th>Résultats</th><th class="text-end">Action</th></tr></thead>
+  </table>
+</div></div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/dataTables.min.js') }}"></script>
+<script src="{{ url_for('static', filename='vendor/dataTables.bootstrap5.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/history.js') }}"></script>
+{% endblock %}

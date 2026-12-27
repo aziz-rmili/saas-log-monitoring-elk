@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Recherche{% endblock %}
+{% block crumb_items %}<li class="breadcrumb-item active" aria-current="page">Recherche</li>{% endblock %}
+
+{% block content %}
+<h1 class="h3">Rechercher dans les logs</h1>
+<p class="text-muted">Tous les critères sont combinés. Laissez tout vide pour afficher l'ensemble des logs.</p>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <form id="search-form" class="card" novalidate>
+      <div class="card-body">
+        <div class="mb-3">
+          <label for="q" class="form-label">Texte libre</label>
+          <input type="search" class="form-control form-control-lg" id="q" name="q" maxlength="200"
+                 placeholder="ex. timeout, connection refused…" autocomplete="off">
+          <div class="form-text">Cherche dans le message (tous les mots saisis doivent y figurer).</div>
+        </div>
+
+        <fieldset class="mb-3">
+          <legend class="form-label fs-6">Niveau</legend>
+          {% for lvl in ['DEBUG', 'INFO', 'WARNING', 'ERROR', 'CRITICAL'] %}
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="checkbox" name="level" id="lvl-{{ lvl }}" value="{{ lvl }}">
+              <label class="form-check-label" for="lvl-{{ lvl }}">{{ lvl }}</label>
+            </div>
+          {% endfor %}
+        </fieldset>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label for="service" class="form-label">Service</label>
+            <input type="text" class="form-control" id="service" name="service" list="services-list"
+                   placeholder="ex. billing" autocomplete="off">
+            <datalist id="services-list"></datalist>
+          </div>
+          <div class="col-md-4">
+            <label for="from" class="form-label">Du</label>
+            <input type="date" class="form-control" id="from" name="from">
+          </div>
+          <div class="col-md-4">
+            <label for="to" class="form-label">Au (inclus)</label>
+            <input type="date" class="form-control" id="to" name="to">
+          </div>
+        </div>
+
+        <details class="mb-3">
+          <summary class="text-brand">Filtres avancés</summary>
+          <div class="row g-3 mt-1">
+            <div class="col-md-6">
+              <label for="endpoint" class="form-label">Adresse appelée (endpoint)</label>
+              <input type="text" class="form-control" id="endpoint" name="endpoint" placeholder="ex. /api/v1/login">
+            </div>
+            <div class="col-md-6">
+              <label for="http_status" class="form-label">Code HTTP</label>
+              <input type="number" class="form-control" id="http_status" name="http_status" min="100" max="599" placeholder="ex. 500">
+            </div>
+          </div>
+        </details>
+
+        <div class="d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-primary px-4" id="btn-search">
+            <span class="spinner-border spinner-border-sm d-none" id="search-spinner" aria-hidden="true"></span>
+            Rechercher
+          </button>
+          <button type="reset" class="btn btn-outline-secondary" id="btn-reset">Réinitialiser</button>
+        </div>
+      </div>
+    </form>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Dernières recherches</span>
+        <a class="small" href="{{ url_for('main.history') }}">Tout voir</a>
+      </div>
+      <div class="list-group list-group-flush" id="recent-searches">
+        <div class="list-group-item text-muted small">Chargement…</div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}<script src="{{ url_for('static', filename='js/search.js') }}"></script>{% endblock %}

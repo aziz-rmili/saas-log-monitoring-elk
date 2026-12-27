@@ -1,0 +1,463 @@
+openapi: 3.0.3
+info:
+  title: API de monitoring de logs (SaaS)
+  version: 1.0.0
+  description: |
+    API REST du projet **Monitoring et analyse de logs avec la stack ELK**.
+
+    Flux : dépôt d'un fichier (CSV ou JSON) -> validation -> métadonnées dans MongoDB ->
+    indexation automatique par Logstash dans Elasticsearch -> recherche avec filtres.
+
+    Utiliser le bouton **Try it out** de chaque opération pour la tester.
+servers:
+  - url: /
+    description: Serveur courant
+tags:
+  - name: Système
+    description: État de l'application
+  - name: Fichiers
+    description: Dépôt et suivi des fichiers de logs
+  - name: Logs
+    description: Recherche dans les logs indexés
+  - name: Statistiques
+    description: Indicateurs globaux et historique des recherches
+paths:
+  /health:
+    get:
+      tags: [Système]
+      summary: État des services (Elasticsearch, MongoDB, Redis)
+      responses:
+        "200":
+          description: Tous les services répondent (healthy) ou certains seulement (degraded)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+              example:
+                status: healthy
+                services:
+                  elasticsearch: { ok: true, detail: green }
+                  mongodb: { ok: true, detail: ping ok }
+                  redis: { ok: true, detail: ping ok }
+        "503":
+          description: Aucun service ne répond (down)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Health" }
+  /api/v1/files:
+    post:
+      tags: [Fichiers]
+      summary: Déposer un fichier de logs (CSV ou JSON)
+      description: |
+        Le fichier est validé avant d'être enregistré. Avec `dry_run=true`, il est seulement
+        contrôlé (rien n'est enregistré ni indexé) et un aperçu est renvoyé.
+        Formats acceptés : CSV (colonnes `@timestamp,level,service,endpoint,http_status,response_time_ms,user_id,client_ip,message`)
+        et JSON Lines (un objet JSON par ligne). Taille maximale : 100 Mo.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: Fichier `.csv` ou `.json`
+                dry_run:
+                  type: boolean
+                  default: false
+                  description: Valider sans enregistrer
+      responses:
+        "201":
+          description: Fichier accepté (statut `en_attente`, indexation par Logstash en cours)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  file: { $ref: "#/components/schemas/File" }
+                  preview:
+                    type: array
+                    description: Les 10 premiers logs du fichier
+                    items: { type: object }
+        "200":
+          description: Contrôle à blanc réussi (`dry_run=true`)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  valid: { type: boolean, example: true }
+                  filename: { type: string, example: logs_test.csv }
+                  nb_lines: { type: integer, example: 10000 }
+                  preview:
+                    type: array
+                    items: { type: object }
+        "400":
+          description: Fichier refusé (extension, en-tête ou contenu invalide)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: En-tête CSV incorrect
+                details:
+                  - "attendu : @timestamp,level,service,endpoint,http_status,response_time_ms,user_id,client_ip,message"
+                  - "reçu : a,b,c"
+        "413":
+          description: Fichier trop volumineux (100 Mo maximum)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: MongoDB indisponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    get:
+      tags: [Fichiers]
+      summary: Lister les fichiers déposés
+      description: Les 100 fichiers les plus récents. Le statut des fichiers `en_attente` est mis à jour à chaque appel.
+      responses:
+        "200":
+          description: Liste des fichiers
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer, example: 2 }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/File" }
+        "503":
+          description: MongoDB indisponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/files/{file_id}:
+    get:
+      tags: [Fichiers]
+      summary: Détail d'un fichier
+      parameters:
+        - name: file_id
+          in: path
+          required: true
+          description: Identifiant renvoyé par l'upload ou par la liste des fichiers
+          schema: { type: string, example: 6af4e6848c70d636821f9e6b }
+      responses:
+        "200":
+          description: Le fichier
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/File" }
+        "404":
+          description: Fichier introuvable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Fichier introuvable }
+  /api/v1/logs:
+    get:
+      tags: [Logs]
+      summary: Rechercher dans les logs
+      description: |
+        Tous les critères sont combinés (ET). Pour `level`, `service` et `endpoint`,
+        plusieurs valeurs séparées par une virgule sont combinées (OU).
+        Le texte `q` cherche dans le message (tous les mots doivent y figurer).
+        Les résultats sont gardés 60 secondes en cache (`cached: true`).
+      parameters:
+        - $ref: "#/components/parameters/FilterQ"
+        - $ref: "#/components/parameters/FilterLevel"
+        - $ref: "#/components/parameters/FilterService"
+        - $ref: "#/components/parameters/FilterEndpoint"
+        - $ref: "#/components/parameters/FilterHttpStatus"
+        - $ref: "#/components/parameters/FilterFrom"
+        - $ref: "#/components/parameters/FilterTo"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Order"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: Résultats de la recherche
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SearchResult" }
+        "400":
+          description: Paramètre invalide (message explicite)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example:
+                error: "Niveau(x) invalide(s) : BLABLA. Valeurs possibles : DEBUG, INFO, WARNING, ERROR, CRITICAL"
+        "503":
+          description: Elasticsearch indisponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/logs/export:
+    get:
+      tags: [Logs]
+      summary: Exporter les résultats d'une recherche en CSV
+      description: |
+        Mêmes critères que la recherche (`q`, `level`, `service`, `endpoint`, `http_status`, `from`, `to`, `sort`, `order`).
+        Renvoie un fichier CSV (UTF-8) contenant au plus 5 000 logs. Un texte commençant par `=`, `+`, `-` ou `@`
+        est préfixé d'une apostrophe pour éviter qu'Excel le prenne pour une formule.
+      parameters:
+        - $ref: "#/components/parameters/FilterQ"
+        - $ref: "#/components/parameters/FilterLevel"
+        - $ref: "#/components/parameters/FilterService"
+        - $ref: "#/components/parameters/FilterEndpoint"
+        - $ref: "#/components/parameters/FilterHttpStatus"
+        - $ref: "#/components/parameters/FilterFrom"
+        - $ref: "#/components/parameters/FilterTo"
+        - $ref: "#/components/parameters/Sort"
+        - $ref: "#/components/parameters/Order"
+      responses:
+        "200":
+          description: Fichier CSV
+          headers:
+            X-Exported-Rows:
+              description: Nombre de lignes exportées
+              schema: { type: integer }
+            X-Total-Results:
+              description: Nombre total de logs correspondant à la recherche
+              schema: { type: integer }
+          content:
+            text/csv:
+              schema: { type: string }
+        "400":
+          description: Paramètre invalide
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: Elasticsearch indisponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/logs/{log_id}:
+    get:
+      tags: [Logs]
+      summary: Détail d'un log
+      parameters:
+        - name: log_id
+          in: path
+          required: true
+          description: Champ `id` d'un log renvoyé par la recherche
+          schema: { type: string }
+      responses:
+        "200":
+          description: Le log
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Log" }
+        "404":
+          description: Log introuvable
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { error: Log introuvable }
+        "503":
+          description: Elasticsearch indisponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/stats:
+    get:
+      tags: [Statistiques]
+      summary: Statistiques globales
+      description: Total, erreurs, requêtes lentes (plus de 3000 ms), temps moyen, répartition par niveau et par jour. Gardées 30 secondes en cache.
+      responses:
+        "200":
+          description: Indicateurs
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Stats" }
+        "503":
+          description: Elasticsearch ou MongoDB indisponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/v1/searches:
+    get:
+      tags: [Statistiques]
+      summary: Historique des recherches
+      parameters:
+        - name: limit
+          in: query
+          description: Nombre de recherches à renvoyer (1 à 100)
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        "200":
+          description: Dernières recherches, de la plus récente à la plus ancienne
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  total: { type: integer }
+                  items:
+                    type: array
+                    items: { $ref: "#/components/schemas/SearchHistory" }
+        "400":
+          description: Paramètre `limit` invalide
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "503":
+          description: MongoDB indisponible
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+components:
+  parameters:
+    FilterQ:
+      name: q
+      in: query
+      description: Mot(s) à chercher dans le message (200 caractères max)
+      schema: { type: string, example: timeout }
+    FilterLevel:
+      name: level
+      in: query
+      description: "Niveau(x), séparés par une virgule : DEBUG, INFO, WARNING, ERROR, CRITICAL"
+      schema: { type: string, example: "ERROR,CRITICAL" }
+    FilterService:
+      name: service
+      in: query
+      description: Service(s), séparés par une virgule
+      schema: { type: string, example: billing }
+    FilterEndpoint:
+      name: endpoint
+      in: query
+      description: Adresse(s) appelée(s), séparées par une virgule
+      schema: { type: string, example: /api/v1/login }
+    FilterHttpStatus:
+      name: http_status
+      in: query
+      description: Code HTTP exact (100 à 599)
+      schema: { type: integer, minimum: 100, maximum: 599, example: 500 }
+    FilterFrom:
+      name: from
+      in: query
+      description: Début de période (AAAA-MM-JJ ou date-heure ISO 8601)
+      schema: { type: string, example: "2026-11-01" }
+    FilterTo:
+      name: to
+      in: query
+      description: Fin de période incluse (AAAA-MM-JJ ou date-heure ISO 8601)
+      schema: { type: string, example: "2026-11-30" }
+    Sort:
+      name: sort
+      in: query
+      description: Champ de tri
+      schema:
+        type: string
+        default: "@timestamp"
+        enum: ["@timestamp", level, service, http_status, response_time_ms]
+    Order:
+      name: order
+      in: query
+      schema: { type: string, default: desc, enum: [asc, desc] }
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, default: 1 }
+    Size:
+      name: size
+      in: query
+      description: Résultats par page (1 à 100). `page` x `size` ne doit pas dépasser 10 000.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+  schemas:
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        details:
+          type: array
+          items: { type: string }
+    Health:
+      type: object
+      properties:
+        status: { type: string, enum: [healthy, degraded, down] }
+        services:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              ok: { type: boolean }
+              detail: { type: string }
+    File:
+      type: object
+      properties:
+        id: { type: string, example: 6af4e6848c70d636821f9e6b }
+        filename: { type: string, example: logs_test.csv }
+        stored_name: { type: string, example: 24000f05_logs_test.csv }
+        type: { type: string, enum: [csv, json] }
+        size_mb: { type: number, example: 1.05 }
+        nb_lines: { type: integer, example: 10000 }
+        nb_logs: { type: integer, description: Logs déjà indexés, example: 10000 }
+        status:
+          type: string
+          enum: [en_attente, indexé, erreur]
+        uploaded_at: { type: string, format: date-time, example: "2026-11-11T22:04:52Z" }
+        indexed_at: { type: string, format: date-time, nullable: true, example: "2026-11-11T22:33:49Z" }
+    Log:
+      type: object
+      properties:
+        id: { type: string }
+        index: { type: string, example: logs-2026.11.11 }
+        "@timestamp": { type: string, format: date-time, example: "2026-11-11T21:18:54.639Z" }
+        level: { type: string, enum: [DEBUG, INFO, WARNING, ERROR, CRITICAL] }
+        service: { type: string, example: billing }
+        endpoint: { type: string, example: /api/v1/login }
+        http_status: { type: integer, example: 502 }
+        response_time_ms: { type: number, example: 4174.1 }
+        user_id: { type: string, example: user_262 }
+        client_ip: { type: string, example: 21.91.255.40 }
+        message: { type: string, example: Unhandled exception in handler }
+        source_file: { type: string, example: 24000f05_logs_test.csv }
+    SearchResult:
+      type: object
+      properties:
+        total: { type: integer, example: 268 }
+        page: { type: integer, example: 1 }
+        size: { type: integer, example: 50 }
+        pages: { type: integer, example: 6 }
+        took_ms: { type: integer, example: 269 }
+        cached: { type: boolean }
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/Log" }
+    Stats:
+      type: object
+      properties:
+        total_logs: { type: integer, example: 20000 }
+        last_24h: { type: integer }
+        errors: { type: integer, description: Logs ERROR et CRITICAL }
+        slow_requests: { type: integer, description: Temps de réponse supérieur à 3000 ms }
+        avg_response_ms: { type: number, nullable: true }
+        files: { type: integer, description: Nombre de fichiers déposés }
+        by_level:
+          type: object
+          additionalProperties: { type: integer }
+        by_service:
+          type: object
+          description: Nombre de logs par service
+          additionalProperties: { type: integer }
+        timeline:
+          type: array
+          items:
+            type: object
+            properties:
+              date: { type: string, example: "2026-11-05" }
+              count: { type: integer }
+    SearchHistory:
+      type: object
+      properties:
+        id: { type: string }
+        query: { type: string }
+        filters: { type: object }
+        results: { type: integer }
+        searched_at: { type: string, format: date-time }

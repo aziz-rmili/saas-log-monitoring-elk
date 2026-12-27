@@ -21,3 +21,16 @@ STATS_CACHE_TTL = 30
 
 # Un fichier reste « en attente » au plus 30 minutes avant de passer en « erreur »
 INDEXING_TIMEOUT_MIN = 30
+
+# Export CSV des résultats de recherche : nombre maximum de lignes (une seule requête Elasticsearch)
+EXPORT_MAX_ROWS = 5000
+
+# Une même recherche (texte + filtres) n'est ajoutée qu'une fois à l'historique dans cette fenêtre (secondes) :
+# changer de page ou de tri dans l'interface relance la requête sans créer de doublon
+SEARCH_HISTORY_DEDUP_SECONDS = 60
+
+# Adresse de Kibana telle que le NAVIGATEUR de l'utilisateur la voit (page « Kibana » : iframe et lien)
+KIBANA_PUBLIC_URL = os.getenv("KIBANA_PUBLIC_URL", "http://localhost:5601")
+# Chemin du dashboard Kibana affiché dans la page « Kibana » (par défaut : la liste des dashboards).
+# Pour ouvrir directement le vôtre : /app/dashboards#/view/<identifiant-du-dashboard>
+KIBANA_DASHBOARD_PATH = os.getenv("KIBANA_DASHBOARD_PATH", "/app/dashboards")

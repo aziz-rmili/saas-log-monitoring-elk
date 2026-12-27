@@ -156,6 +156,7 @@ def get_stats(es) -> dict:
         index=config.LOGS_INDEX, size=0, track_total_hits=True, ignore_unavailable=True,
         aggs={
             "by_level": {"terms": {"field": "level", "size": 10}},
+            "by_service": {"terms": {"field": "service", "size": 20}},
             "errors": {"filter": {"terms": {"level": ["ERROR", "CRITICAL"]}}},
             "last_24h": {"filter": {"range": {"@timestamp": {"gte": "now-24h"}}}},
             "slow": {"filter": {"range": {"response_time_ms": {"gt": config.SLOW_THRESHOLD_MS}}}},
@@ -171,6 +172,7 @@ def get_stats(es) -> dict:
         "slow_requests": aggs.get("slow", {}).get("doc_count", 0),
         "avg_response_ms": round(avg, 1) if avg is not None else None,
         "by_level": {b["key"]: b["doc_count"] for b in aggs.get("by_level", {}).get("buckets", [])},
+        "by_service": {b["key"]: b["doc_count"] for b in aggs.get("by_service", {}).get("buckets", [])},
         "timeline": [{"date": b["key_as_string"][:10], "count": b["doc_count"]}
                      for b in aggs.get("timeline", {}).get("buckets", [])],
     }

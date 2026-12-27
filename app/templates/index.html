@@ -1,28 +1,108 @@
-<!doctype html>
-<html lang="fr">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>LogMonitor</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-<body>
-  <header><h1>LogMonitor</h1><p>Monitoring et analyse de logs : Hello World</p></header>
-  <main>
-    <h2>État des services</h2>
-    <table>
-      <thead><tr><th>Service</th><th>État</th><th>Détail</th></tr></thead>
-      <tbody>
-      {% for name, s in services.items() %}
-        <tr>
-          <td>{{ name }}</td>
-          <td class="{{ 'ok' if s.ok else 'ko' }}">{{ 'OK' if s.ok else 'KO' }}</td>
-          <td>{{ s.detail }}</td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table>
-    <p><a href="/health">Voir /health (JSON)</a></p>
-  </main>
-</body>
-</html>
+{% extends "base.html" %}
+{% block title %}Accueil{% endblock %}
+{% block crumbs %}<li class="breadcrumb-item active" aria-current="page">Accueil</li>{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <h1 class="h3 mb-0">Tableau de bord</h1>
+    <p class="text-muted mb-0">Vue d'ensemble des logs de la plateforme SaaS</p>
+  </div>
+  <div class="d-flex align-items-center gap-3">
+    <div class="form-check form-switch mb-0">
+      <input class="form-check-input" type="checkbox" role="switch" id="auto-refresh" checked>
+      <label class="form-check-label small" for="auto-refresh">Actualisation auto (30 s)</label>
+    </div>
+    <span class="small text-muted" id="last-update"></span>
+  </div>
+</div>
+
+<!-- Indicateurs -->
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3">
+    <div class="card kpi h-100"><div class="card-body">
+      <div class="kpi-label">Logs indexés</div>
+      <div class="kpi-value" id="kpi-total">…</div>
+      <div class="kpi-sub">au total</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card kpi h-100"><div class="card-body">
+      <div class="kpi-label">Dernières 24 h</div>
+      <div class="kpi-value" id="kpi-24h">…</div>
+      <div class="kpi-sub">logs récents</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card kpi kpi-danger h-100"><div class="card-body">
+      <div class="kpi-label">Erreurs</div>
+      <div class="kpi-value" id="kpi-errors">…</div>
+      <div class="kpi-sub" id="kpi-errors-sub">niveaux ERROR et CRITICAL</div>
+    </div></div>
+  </div>
+  <div class="col-6 col-lg-3">
+    <div class="card kpi h-100"><div class="card-body">
+      <div class="kpi-label">Fichiers déposés</div>
+      <div class="kpi-value" id="kpi-files">…</div>
+      <div class="kpi-sub">CSV et JSON</div>
+    </div></div>
+  </div>
+</div>
+
+<!-- Graphiques -->
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header">Logs par jour</div>
+      <div class="card-body"><div class="chart-box"><canvas id="chart-timeline" aria-label="Logs par jour" role="img"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="card h-100">
+      <div class="card-header">Répartition par niveau</div>
+      <div class="card-body"><div class="chart-box"><canvas id="chart-levels" aria-label="Répartition par niveau" role="img"></canvas></div></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <!-- Derniers logs -->
+  <div class="col-lg-8">
+    <div class="card h-100">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Derniers logs</span>
+        <a class="small" href="{{ url_for('main.results') }}">Tout voir</a>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0" id="recent-table">
+          <thead><tr><th>Date</th><th>Niveau</th><th>Service</th><th>Message</th></tr></thead>
+          <tbody><tr><td colspan="4" class="text-center text-muted py-3">Chargement…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <!-- État des services et liens rapides -->
+  <div class="col-lg-4">
+    <div class="card mb-3">
+      <div class="card-header">État des services</div>
+      <ul class="list-group list-group-flush" id="health-list">
+        <li class="list-group-item text-muted">Vérification…</li>
+      </ul>
+    </div>
+    <div class="card">
+      <div class="card-header">Accès rapide</div>
+      <div class="list-group list-group-flush">
+        <a class="list-group-item list-group-item-action" href="{{ url_for('main.upload') }}">Déposer un fichier de logs</a>
+        <a class="list-group-item list-group-item-action" href="{{ url_for('main.search') }}">Rechercher dans les logs</a>
+        <a class="list-group-item list-group-item-action" href="{{ url_for('main.history') }}">Historique des recherches</a>
+        <a class="list-group-item list-group-item-action" href="{{ url_for('main.kibana') }}">Dashboard Kibana</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/home.js') }}"></script>
+{% endblock %}
