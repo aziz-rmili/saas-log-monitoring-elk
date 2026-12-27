@@ -160,3 +160,17 @@ def test_le_dashboard_versionne_contient_trois_visualisations():
     path = Path(__file__).resolve().parent.parent / "kibana" / "saas-dashboard.ndjson"
     types = [json.loads(line)["type"] for line in path.read_text(encoding="utf-8").splitlines()]
     assert types.count("lens") == 3 and types.count("dashboard") == 1
+
+
+def test_evaluation_du_modele():
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parent.parent / "scripts" / "evaluate_model.py"
+    spec = importlib.util.spec_from_file_location("evaluate_model", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    incidents = [{"service": "billing", "type": "erreurs", "start": "2026-11-01T10:00:00+00:00", "end": "2026-11-01T10:30:00+00:00"}]
+    rows = [{"service": "billing", "start": f"2026-11-01T{t}:00.000Z", "anomaly": flag}
+            for t, flag in (("10:00", True), ("10:15", False), ("11:00", True))]
+    result = module.evaluate(rows, incidents, lambda w: w["anomaly"])
+    assert result["precision"] == 0.5 and result["rappel"] == 0.5 and result["incidents_detectes"] == "1/1"
